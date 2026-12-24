@@ -67,7 +67,7 @@ Au premier démarrage, Flyway applique `V1` et `V2`, un compte administrateur es
 
 ### Option B — Docker Compose
 
-> Fichiers fournis et relus, **non exécutés sur le poste de développement** (Docker Desktop indisponible sans droits administrateur).
+> `docker compose up` n'a pas pu être lancé sur le poste de développement (Docker Desktop indisponible sans droits administrateur) ; en revanche, la **CI GitHub Actions construit les deux images Docker avec succès** (job « Build des images Docker »).
 
 ```bash
 # Développement complet (db + backend + frontend Nginx) → http://localhost:5173
@@ -87,17 +87,18 @@ docker compose -f docker-compose.prod.yml up -d --build
 | MANAGER | `manager@ems.local`, `dg@ems.local` | `Demo@123456` |
 | EMPLOYEE | `employe@ems.local`, `employe2@ems.local`, `employe3@ems.local` | `Demo@123456` |
 
-## Publier sur GitHub
+## Dépôt GitHub
 
-Dépôt local prêt (branche `main`, commit initial conventionnel). Pour créer le dépôt distant et pousser :
+Le projet est publié sur **<https://github.com/hey-majdouline/employee-management-system>** (branche `main`, commit initial `1a1447b`, 180 fichiers, CI verte).
 
 ```powershell
-# 1) Créer un dépôt public vide sur https://github.com/new (sans README, .gitignore ni licence)
-#    Nom suggéré : employee-management-system
+# Récupérer le projet sur une autre machine
+git clone https://github.com/hey-majdouline/employee-management-system.git
 
-# 2) Associer l'origine et pousser (Git Credential Manager ouvre le navigateur pour t'authentifier)
-git remote add origin https://github.com/<ton-pseudo>/employee-management-system.git
-git push -u origin main
+# Publier une modification (Git Credential Manager s'authentifie une seule fois)
+git add -A
+git commit -m "feat: description de la modification"
+git push
 ```
 
 Pense à renseigner la description du dépôt et les *topics* sur GitHub (`spring-boot`, `react`, `typescript`, `postgresql`, `docker`, `rbac`, `jwt`, `full-stack`) et à l'épingler sur ton profil pour ton portfolio.
@@ -120,6 +121,7 @@ Le guide détaille les variables, la checklist post-déploiement (session au rec
 | Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 3 fichiers, 24 tests |
 | Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 20 tests, 0 échec (4 classes unitaires + 1 classe d'intégration) |
 | Scénarios de fumée API (PowerShell, sur le jar réel + PostgreSQL 18) | `ems-smoke1.ps1` puis `ems-smoke2.ps1` | ✅ 69 + 72 vérifications, 0 échec |
+| CI GitHub Actions ([premier run](https://github.com/hey-majdouline/employee-management-system/actions/runs/51553467750), 24/12/2026) | `push` sur `main` | ✅ 3/3 jobs verts : backend `mvn verify` sur PostgreSQL 18 (20 tests), frontend `npm ci` + build + 24 tests, build des images Docker backend + frontend |
 
 > Les tests backend (`mvn test` / `mvn verify`) incluent les tests d'intégration `@SpringBootTest` : ils nécessitent un PostgreSQL 18 accessible via `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` (par défaut `jdbc:postgresql://localhost:55432/ems`, base vide ou non — Flyway applique les migrations ; chaque test est annulé par rollback). En CI, un service `postgres:18-alpine` est fourni et `DB_URL` pointe sur `localhost:5432`.
 
@@ -210,8 +212,8 @@ Voir [`.env.example`](.env.example) pour la liste complète.
 
 ## Limites connues / restant à faire
 
-- **Docker & CI** : images et workflow fournis mais pas exécutés ici (Docker indisponible sans droits admin ; dépôt GitHub distant pas encore créé).
-- **Dépôt Git** : dépôt local initialisé (`main`, `.gitattributes`, 1er commit conventionnel) — reste à créer le dépôt GitHub et à lancer `git push -u origin main` (voir « Publier sur GitHub »).
+- **Docker & CI** : dépôt GitHub en ligne et **CI GitHub Actions verte au 1er run** (tests backend sur PostgreSQL 18, build + tests frontend, build des images Docker). `docker compose up` en local reste non exécuté ici (Docker Desktop indisponible sans droits administrateur).
+- **Déploiement en ligne** : configuration prête (`docs/deployment.md`, `frontend/vercel.json`) ; comptes Neon / Render / Vercel à créer (étapes non exécutées par l'assistant).
 - **Tests E2E navigateur** (Playwright) et tests de charge : dans le backlog (T59, T60).
 - **Fonctionnalités du backlog** (T01–T67) : non commencées, voir [docs/roadmap-todo.md](docs/roadmap-todo.md).
 
