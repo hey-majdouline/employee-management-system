@@ -1,0 +1,497 @@
+package com.ems.attendance;
+
+import com.ems.attendance.AttendanceDtos.AbsenceRequest;
+import com.ems.attendance.AttendanceDtos.AbsenceResponse;
+import com.ems.attendance.AttendanceDtos.AttendanceResponse;
+import com.ems.attendance.AttendanceDtos.CorrectionRequest;
+import com.ems.attendance.AttendanceDtos.CorrectionResponse;
+import com.ems.attendance.entity.Absence;
+import com.ems.attendance.entity.AbsenceSource;
+import com.ems.attendance.entity.AbsenceType;
+import com.ems.attendance.entity.AttendanceCorrection;
+import com.ems.attendance.entity.AttendanceRecord;
+import com.ems.attendance.entity.AttendanceStatus;
+import com.ems.attendance.repository.AbsenceRepository;
+import com.ems.attendance.repository.AttendanceCorrectionRepository;
+import com.ems.attendance.repository.AttendanceRecordRepository;
+import com.ems.audit.AuditService;
+import com.ems.common.exception.ApiException;
+import com.ems.employee.TeamAccessService;
+import com.ems.employee.entity.Employee;
+import com.ems.employee.entity.EmployeeStatus;
+import com.ems.employee.repository.EmployeeRepository;
+import com.ems.leave.WorkingDayCalculator;
+import com.ems.leave.entity.LeaveStatus;
+import com.ems.leave.repository.LeaveRequestRepository;
+import com.ems.notification.NotificationService;
+import com.ems.security.CurrentUser;
+import com.ems.settings.SettingsService;
+import com.ems.user.entity.User;
+import com.ems.user.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Pointage, corrections RH, absences et clôture de journée.
+ * Toutes les dates/heures "métier" sont calculées dans le fuseau horaire configuré (app.timezone).
+ */
+@Service
+public class AttendanceService {
+
+    public static final int ABSENCE_LOOKBACK_DAYS = 7;
+
+    private final AttendanceRecordRepository recordRepository;
+    private final AttendanceCorrectionRepository correctionRepository;
+    private final AbsenceRepository absenceRepository;
+    private final EmployeeRepository employeeRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+    private final TeamAccessService teamAccessService;
+    private final WorkingDayCalculator workingDayCalculator;
+    private final SettingsService settingsService;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
+    private final UserRepository userRepository;
+
+    public AttendanceService(AttendanceRecordRepository recordRepository, AttendanceCorrectionRepository correctionRepository,
+                             AbsenceRepository absenceRepository, EmployeeRepository employeeRepository,
+                             LeaveRequestRepository leaveRequestRepository, TeamAccessService teamAccessService,
+                             WorkingDayCalculator workingDayCalculator, SettingsService settingsService,
+                             NotificationService notificationService, AuditService auditService, UserRepository userRepository) {
+        this.recordRepository = recordRepository;
+        this.correctionRepository = correctionRepository;
+        this.absenceRepository = absenceRepository;
+        this.employeeRepository = employeeRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
+        this.teamAccessService = teamAccessService;
+        this.workingDayCalculator = workingDayCalculator;
+        this.settingsService = settingsService;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
+        this.userRepository = userRepository;
+    }
+
+    private ZoneId zone() {
+        return settingsService.zone();
+    }
+
+    private LocalTime workStart() {
+        return settingsService.getTime("work.start_time", LocalTime.of(8, 30));
+    }
+
+    private LocalTime workEnd() {
+        return settingsService.getTime("work.end_time", LocalTime.of(17, 0));
+    }
+
+    private int lateTolerance() {
+        return settingsService.getInt("work.late_tolerance_minutes", 10);
+    }
+
+    private int computeLateMinutes(LocalDate workDate, Instant checkIn) {
+        if (checkIn == null) {
+            return 0;
+        }
+        LocalDateTime arrival = LocalDateTime.ofInstant(checkIn, zone());
+        LocalDateTime threshold = LocalDateTime.of(workDate, workStart().plusMinutes(lateTolerance()));
+        long minutes = Duration.between(threshold, arrival).toMinutes();
+        return (int) Math.max(0, minutes);
+    }
+
+    private int computeEarlyLeaveMinutes(LocalDate workDate, Instant checkOut) {
+        if (checkOut == null) {
+            return 0;
+        }
+        LocalDateTime departure = LocalDateTime.ofInstant(checkOut, zone());
+        LocalDateTime expectedEnd = LocalDateTime.of(workDate, workEnd());
+        long minutes = Duration.between(departure, expectedEnd).toMinutes();
+        return (int) Math.max(0, minutes);
+    }
+
+    private Integer computeWorkedMinutes(Instant checkIn, Instant checkOut) {
+        if (checkIn == null || checkOut == null) {
+            return null;
+        }
+        return (int) Math.max(0, Duration.between(checkIn, checkOut).toMinutes());
+    }
+
+    private boolean hasApprovedLeave(Long employeeId, LocalDate date) {
+        return !leaveRequestRepository.findByEmployeeIdAndStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual(
+                employeeId, LeaveStatus.APPROVED, date, date).isEmpty();
+    }
+
+    // =====================================================================
+    // Pointage
+    // =====================================================================
+
+    @Transactional
+    public AttendanceResponse checkIn() {
+        CurrentUser cu = CurrentUser.get();
+        Employee employee = teamAccessService.requireCurrentEmployee();
+        if (employee.getStatus() != EmployeeStatus.ACTIVE) {
+            throw ApiException.forbidden("Un employé archivé ne peut pas pointer");
+        }
+        ZonedDateTime now = ZonedDateTime.now(zone());
+        LocalDate today = now.toLocalDate();
+        if (!workingDayCalculator.isWorkingDay(today)) {
+            throw ApiException.unprocessable("Pointage impossible : aujourd'hui n'est pas un jour ouvré (week-end ou jour férié)");
+        }
+        if (hasApprovedLeave(employee.getId(), today)) {
+            throw ApiException.unprocessable("Pointage impossible : vous êtes en congé approuvé aujourd'hui");
+        }
+        if (recordRepository.existsByEmployeeIdAndWorkDate(employee.getId(), today)) {
+            throw ApiException.conflict("Vous avez déjà pointé aujourd'hui");
+        }
+        AttendanceRecord record = new AttendanceRecord();
+        record.setEmployeeId(employee.getId());
+        record.setWorkDate(today);
+        record.setCheckInAt(now.toInstant());
+        record.setStatus(AttendanceStatus.OPEN);
+        record.setLateMinutes(computeLateMinutes(today, record.getCheckInAt()));
+        recordRepository.save(record);
+        auditService.log("ATTENDANCE_CHECK_IN", "AttendanceRecord", record.getId(), null, toAuditMap(record));
+        return toDto(record, employee.fullName());
+    }
+
+    @Transactional
+    public AttendanceResponse checkOut() {
+        CurrentUser cu = CurrentUser.get();
+        Employee employee = teamAccessService.requireCurrentEmployee();
+        LocalDate today = LocalDate.now(zone());
+        AttendanceRecord record = recordRepository.findByEmployeeIdAndWorkDate(employee.getId(), today)
+                .orElseThrow(() -> ApiException.unprocessable("Aucun pointage d'arrivée n'a été enregistré aujourd'hui"));
+        if (record.getStatus() != AttendanceStatus.OPEN || record.getCheckOutAt() != null) {
+            throw ApiException.conflict("Vous avez déjà pointé votre départ aujourd'hui");
+        }
+        String oldStatus = record.getStatus().name();
+        record.setCheckOutAt(Instant.now());
+        record.setEarlyLeaveMinutes(computeEarlyLeaveMinutes(record.getWorkDate(), record.getCheckOutAt()));
+        record.setWorkedMinutes(computeWorkedMinutes(record.getCheckInAt(), record.getCheckOutAt()));
+        record.setStatus(record.getWorkedMinutes() != null && record.getWorkedMinutes() > 0 ? AttendanceStatus.PRESENT : AttendanceStatus.INCOMPLETE);
+        recordRepository.save(record);
+        if (record.getStatus() == AttendanceStatus.PRESENT) {
+            removeAutoUnjustifiedAbsences(employee.getId(), today, today);
+        }
+        auditService.log("ATTENDANCE_CHECK_OUT", "AttendanceRecord", record.getId(),
+                Map.of("status", oldStatus), toAuditMap(record));
+        return toDto(record, employee.fullName());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AttendanceResponse> listMine(LocalDate from, LocalDate to) {
+        Employee employee = teamAccessService.requireCurrentEmployee();
+        return mapRecords(recordRepository.findByEmployeeIdAndWorkDateBetweenOrderByWorkDateDesc(
+                employee.getId(), defaultFrom(from), defaultTo(to)));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AttendanceResponse> listTeam(LocalDate from, LocalDate to) {
+        Employee manager = teamAccessService.requireCurrentEmployee();
+        List<Long> ids = new ArrayList<>(teamAccessService.activeTeamIds(manager.getId()));
+        ids.add(manager.getId());
+        return mapRecords(recordRepository.findByEmployeeIdInAndWorkDateBetweenOrderByWorkDateDesc(ids, defaultFrom(from), defaultTo(to)));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AttendanceResponse> listAll(Long employeeId, LocalDate from, LocalDate to) {
+        LocalDate start = defaultFrom(from);
+        LocalDate end = defaultTo(to);
+        if (employeeId != null) {
+            return mapRecords(recordRepository.findByWorkDateBetweenAndEmployeeIdOrderByWorkDateDesc(start, end, employeeId));
+        }
+        return mapRecords(recordRepository.findByWorkDateBetweenOrderByWorkDateDesc(start, end));
+    }
+
+    @Transactional
+    public AttendanceResponse correct(Long id, CorrectionRequest request) {
+        CurrentUser cu = CurrentUser.get();
+        AttendanceRecord record = recordRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Pointage introuvable"));
+        if (request.checkInAt() == null && request.checkOutAt() == null) {
+            throw ApiException.badRequest("Au moins une heure d'arrivée ou de départ doit être renseignée");
+        }
+        if (request.checkInAt() != null && request.checkOutAt() != null && !request.checkOutAt().isAfter(request.checkInAt())) {
+            throw ApiException.badRequest("L'heure de départ doit être postérieure à l'heure d'arrivée");
+        }
+        String oldStatus = record.getStatus().name();
+        Instant oldIn = record.getCheckInAt();
+        Instant oldOut = record.getCheckOutAt();
+        if (request.checkInAt() != null) {
+            record.setCheckInAt(request.checkInAt());
+        }
+        if (request.checkOutAt() != null) {
+            record.setCheckOutAt(request.checkOutAt());
+        }
+        if (record.getCheckInAt() != null && record.getCheckOutAt() != null && !record.getCheckOutAt().isAfter(record.getCheckInAt())) {
+            throw ApiException.badRequest("L'heure de départ doit être postérieure à l'heure d'arrivée");
+        }
+        record.setLateMinutes(computeLateMinutes(record.getWorkDate(), record.getCheckInAt()));
+        record.setEarlyLeaveMinutes(computeEarlyLeaveMinutes(record.getWorkDate(), record.getCheckOutAt()));
+        record.setWorkedMinutes(computeWorkedMinutes(record.getCheckInAt(), record.getCheckOutAt()));
+        record.setStatus(record.getCheckInAt() != null && record.getCheckOutAt() != null ? AttendanceStatus.PRESENT : AttendanceStatus.INCOMPLETE);
+        record.setCorrected(true);
+        recordRepository.save(record);
+
+        AttendanceCorrection correction = new AttendanceCorrection();
+        correction.setAttendanceId(record.getId());
+        correction.setCorrectedBy(cu.id());
+        correction.setOldCheckInAt(oldIn);
+        correction.setOldCheckOutAt(oldOut);
+        correction.setNewCheckInAt(record.getCheckInAt());
+        correction.setNewCheckOutAt(record.getCheckOutAt());
+        correction.setOldStatus(oldStatus);
+        correction.setNewStatus(record.getStatus().name());
+        correction.setReason(request.reason().trim());
+        correctionRepository.save(correction);
+
+        if (record.getStatus() == AttendanceStatus.PRESENT) {
+            removeAutoUnjustifiedAbsences(record.getEmployeeId(), record.getWorkDate(), record.getWorkDate());
+        }
+        auditService.log("ATTENDANCE_CORRECTED", "AttendanceRecord", record.getId(),
+                Map.of("checkInAt", String.valueOf(oldIn), "checkOutAt", String.valueOf(oldOut), "status", oldStatus, "reason", correction.getReason()),
+                toAuditMap(record));
+        Employee employee = employeeRepository.findById(record.getEmployeeId()).orElse(null);
+        if (employee != null) {
+            notificationService.notify(employee.getUserId(), "ATTENDANCE_CORRECTED", "Pointage corrigé",
+                    "Votre pointage du " + record.getWorkDate() + " a été corrigé par le service RH. Motif : " + correction.getReason(),
+                    "ATTENDANCE_RECORD", record.getId());
+        }
+        return toDto(record, employee == null ? "?" : employee.fullName());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CorrectionResponse> corrections(Long attendanceId) {
+        if (!recordRepository.existsById(attendanceId)) {
+            throw ApiException.notFound("Pointage introuvable");
+        }
+        List<AttendanceCorrection> corrections = correctionRepository.findByAttendanceIdOrderByCreatedAtDescIdDesc(attendanceId);
+        Set<Long> userIds = corrections.stream().map(AttendanceCorrection::getCorrectedBy).collect(Collectors.toSet());
+        Map<Long, String> emails = userRepository.findAllById(userIds).stream().collect(Collectors.toMap(User::getId, User::getEmail));
+        return corrections.stream().map(c -> new CorrectionResponse(c.getId(), c.getAttendanceId(), c.getCorrectedBy(),
+                emails.get(c.getCorrectedBy()), c.getOldCheckInAt(), c.getOldCheckOutAt(), c.getNewCheckInAt(), c.getNewCheckOutAt(),
+                c.getOldStatus(), c.getNewStatus(), c.getReason(), c.getCreatedAt())).toList();
+    }
+
+    // =====================================================================
+    // Clôture de journée et détection des absences (job quotidien)
+    // =====================================================================
+
+    /**
+     * Clôture les pointages restés ouverts et crée les absences injustifiées automatiques des derniers jours.
+     */
+    @Transactional
+    public void runDayClose() {
+        LocalDate today = LocalDate.now(zone());
+        List<AttendanceRecord> open = recordRepository.findByStatusAndWorkDateLessThanEqual(AttendanceStatus.OPEN, today);
+        for (AttendanceRecord record : open) {
+            record.setStatus(AttendanceStatus.INCOMPLETE);
+            recordRepository.save(record);
+            auditService.log("ATTENDANCE_AUTO_CLOSED", "AttendanceRecord", record.getId(), Map.of("status", "OPEN"), toAuditMap(record));
+        }
+        if (!settingsService.getBoolean("attendance.auto_absence_enabled", true)) {
+            return;
+        }
+        Set<DayOfWeek> workingDays = settingsService.getWorkingDays();
+        List<Employee> activeEmployees = employeeRepository.findByStatus(EmployeeStatus.ACTIVE);
+        LocalDate start = today.minusDays(ABSENCE_LOOKBACK_DAYS);
+        for (LocalDate date = start; !date.isAfter(today); date = date.plusDays(1)) {
+            if (!workingDays.contains(date.getDayOfWeek()) || !workingDayCalculator.isWorkingDay(date)) {
+                continue;
+            }
+            for (Employee employee : activeEmployees) {
+                if (employee.getHireDate().isAfter(date)) {
+                    continue;
+                }
+                if (employee.getEndDate() != null && employee.getEndDate().isBefore(date)) {
+                    continue;
+                }
+                if (recordRepository.existsByEmployeeIdAndWorkDate(employee.getId(), date)) {
+                    continue;
+                }
+                if (hasApprovedLeave(employee.getId(), date)) {
+                    continue;
+                }
+                if (absenceRepository.existsByEmployeeIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(employee.getId(), date, date)) {
+                    continue;
+                }
+                Absence absence = new Absence();
+                absence.setEmployeeId(employee.getId());
+                absence.setStartDate(date);
+                absence.setEndDate(date);
+                absence.setType(AbsenceType.UNJUSTIFIED);
+                absence.setSource(AbsenceSource.AUTO);
+                absence.setReason("Absence non justifiée détectée automatiquement (aucun pointage ni congé approuvé)");
+                absenceRepository.save(absence);
+                auditService.log("ABSENCE_AUTO_CREATED", "Absence", absence.getId(), null,
+                        Map.of("employeeId", employee.getId(), "date", date.toString(), "type", "UNJUSTIFIED"));
+            }
+        }
+    }
+
+    /**
+     * Supprime les absences injustifiées automatiques qui chevauchent une période désormais couverte
+     * (congé approuvé ou pointage corrigé). Les absences MANUAL ne sont jamais supprimées automatiquement.
+     */
+    @Transactional
+    public int removeAutoUnjustifiedAbsences(Long employeeId, LocalDate start, LocalDate end) {
+        return absenceRepository.deleteOverlapping(employeeId, AbsenceSource.AUTO, AbsenceType.UNJUSTIFIED, start, end);
+    }
+
+    // =====================================================================
+    // Absences
+    // =====================================================================
+
+    @Transactional(readOnly = true)
+    public List<AbsenceResponse> listMyAbsences(LocalDate from, LocalDate to) {
+        Employee employee = teamAccessService.requireCurrentEmployee();
+        return filterAndMapAbsences(absenceRepository.findByEmployeeIdOrderByStartDateDesc(employee.getId()), from, to);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AbsenceResponse> listTeamAbsences(LocalDate from, LocalDate to) {
+        Employee manager = teamAccessService.requireCurrentEmployee();
+        List<Long> ids = teamAccessService.activeTeamIds(manager.getId());
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return filterAndMapAbsences(absenceRepository.findByEmployeeIdInOrderByStartDateDesc(ids), from, to);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AbsenceResponse> listAllAbsences(Long employeeId, LocalDate from, LocalDate to) {
+        List<Absence> absences = employeeId != null
+                ? absenceRepository.findByEmployeeIdOrderByStartDateDesc(employeeId)
+                : absenceRepository.findAllByOrderByStartDateDesc();
+        return filterAndMapAbsences(absences, from, to);
+    }
+
+    @Transactional
+    public AbsenceResponse createAbsence(AbsenceRequest request) {
+        CurrentUser cu = CurrentUser.get();
+        if (request.employeeId() == null) {
+            throw ApiException.badRequest("L'employé est obligatoire");
+        }
+        Employee employee = teamAccessService.findEmployee(request.employeeId());
+        if (request.endDate().isBefore(request.startDate())) {
+            throw ApiException.badRequest("La date de fin doit être postérieure ou égale à la date de début");
+        }
+        Absence absence = new Absence();
+        absence.setEmployeeId(employee.getId());
+        absence.setStartDate(request.startDate());
+        absence.setEndDate(request.endDate());
+        absence.setType(request.type());
+        absence.setSource(AbsenceSource.MANUAL);
+        absence.setReason(request.reason().trim());
+        absence.setRecordedBy(cu.id());
+        absenceRepository.save(absence);
+        if (request.type() == AbsenceType.JUSTIFIED) {
+            removeAutoUnjustifiedAbsences(employee.getId(), request.startDate(), request.endDate());
+        }
+        auditService.log("ABSENCE_CREATED", "Absence", absence.getId(), null, toAuditMap(absence));
+        notificationService.notify(employee.getUserId(), "ABSENCE_RECORDED", "Absence enregistrée",
+                "Une absence (" + (request.type() == AbsenceType.JUSTIFIED ? "justifiée" : "injustifiée") + ") du " + request.startDate()
+                        + " au " + request.endDate() + " a été enregistrée par le service RH.", "ABSENCE", absence.getId());
+        return toDto(absence, employee.fullName());
+    }
+
+    @Transactional
+    public AbsenceResponse updateAbsence(Long id, AbsenceRequest request) {
+        Absence absence = absenceRepository.findById(id).orElseThrow(() -> ApiException.notFound("Absence introuvable"));
+        if (request.endDate().isBefore(request.startDate())) {
+            throw ApiException.badRequest("La date de fin doit être postérieure ou égale à la date de début");
+        }
+        Map<String, Object> old = toAuditMap(absence);
+        absence.setStartDate(request.startDate());
+        absence.setEndDate(request.endDate());
+        absence.setType(request.type());
+        absence.setReason(request.reason().trim());
+        absenceRepository.save(absence);
+        if (request.type() == AbsenceType.JUSTIFIED) {
+            removeAutoUnjustifiedAbsences(absence.getEmployeeId(), request.startDate(), request.endDate());
+        }
+        auditService.log("ABSENCE_UPDATED", "Absence", absence.getId(), old, toAuditMap(absence));
+        Employee employee = employeeRepository.findById(absence.getEmployeeId()).orElse(null);
+        if (employee != null) {
+            notificationService.notify(employee.getUserId(), "ABSENCE_UPDATED", "Absence mise à jour",
+                    "Votre absence du " + absence.getStartDate() + " au " + absence.getEndDate() + " a été mise à jour ("
+                            + (absence.getType() == AbsenceType.JUSTIFIED ? "justifiée" : "injustifiée") + ").", "ABSENCE", absence.getId());
+        }
+        return toDto(absence, employee == null ? "?" : employee.fullName());
+    }
+
+    // =====================================================================
+    // Helpers
+    // =====================================================================
+
+    private LocalDate defaultFrom(LocalDate from) {
+        return from != null ? from : LocalDate.now(zone()).withDayOfMonth(1);
+    }
+
+    private LocalDate defaultTo(LocalDate to) {
+        LocalDate today = LocalDate.now(zone());
+        LocalDate end = to != null ? to : today;
+        if (end.isBefore(defaultFrom(null))) {
+            return today;
+        }
+        return end;
+    }
+
+    private List<AbsenceResponse> filterAndMapAbsences(List<Absence> absences, LocalDate from, LocalDate to) {
+        List<Absence> filtered = absences.stream()
+                .filter(a -> (from == null || !a.getEndDate().isBefore(from)) && (to == null || !a.getStartDate().isAfter(to)))
+                .toList();
+        Set<Long> employeeIds = filtered.stream().map(Absence::getEmployeeId).collect(Collectors.toSet());
+        Map<Long, String> names = employeeRepository.findAllById(employeeIds).stream().collect(Collectors.toMap(Employee::getId, Employee::fullName));
+        return filtered.stream().map(a -> toDto(a, names.getOrDefault(a.getEmployeeId(), "?"))).toList();
+    }
+
+    private List<AttendanceResponse> mapRecords(List<AttendanceRecord> records) {
+        Set<Long> employeeIds = records.stream().map(AttendanceRecord::getEmployeeId).collect(Collectors.toSet());
+        Map<Long, Employee> employees = employeeRepository.findAllById(employeeIds).stream().collect(Collectors.toMap(Employee::getId, Function.identity()));
+        return records.stream().map(r -> {
+            Employee e = employees.get(r.getEmployeeId());
+            return toDto(r, e == null ? "?" : e.fullName());
+        }).toList();
+    }
+
+    private static AttendanceResponse toDto(AttendanceRecord r, String employeeName) {
+        return new AttendanceResponse(r.getId(), r.getEmployeeId(), employeeName, r.getWorkDate(), r.getCheckInAt(),
+                r.getCheckOutAt(), r.getStatus(), r.getLateMinutes(), r.getEarlyLeaveMinutes(), r.getWorkedMinutes(), r.isCorrected());
+    }
+
+    private static AbsenceResponse toDto(Absence a, String employeeName) {
+        return new AbsenceResponse(a.getId(), a.getEmployeeId(), employeeName, a.getStartDate(), a.getEndDate(), a.getType(),
+                a.getSource(), a.getReason(), a.getRecordedBy(), a.getCreatedAt());
+    }
+
+    private static Map<String, Object> toAuditMap(AttendanceRecord r) {
+        return Map.of("employeeId", r.getEmployeeId(), "workDate", r.getWorkDate().toString(), "status", r.getStatus().name(),
+                "lateMinutes", r.getLateMinutes(), "earlyLeaveMinutes", r.getEarlyLeaveMinutes());
+    }
+
+    private static Map<String, Object> toAuditMap(Absence a) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("employeeId", a.getEmployeeId());
+        map.put("startDate", a.getStartDate().toString());
+        map.put("endDate", a.getEndDate().toString());
+        map.put("type", a.getType().name());
+        map.put("source", a.getSource().name());
+        map.put("reason", a.getReason());
+        return map;
+    }
+}

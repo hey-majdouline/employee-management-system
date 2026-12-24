@@ -1,0 +1,34 @@
+# Dépendances & builds
+node_modules/
+dist/
+target/
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Environnement & secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Données locales (base PostgreSQL portable, fichiers générés, logs)
+backend/data/
+.data/
+*.log
+pg-server.log
+
+# Outils & IDE
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Rapports de tests
+coverage/
+backend/target/surefire-reports/
+frontend/coverage/
+playwright-report/
+test-results/

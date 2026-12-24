@@ -1,0 +1,63 @@
+# ============================================================
+# EMS — Environnement de DÉVELOPPEMENT (démarrage en une commande)
+#   docker compose up --build
+#   Frontend : http://localhost:5173
+#   Backend  : http://localhost:8080  (Swagger : /swagger-ui.html)
+# ============================================================
+name: ems
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: ems-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ems}
+      POSTGRES_USER: ${POSTGRES_USER:-ems}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ems}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ems_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-ems} -d $${POSTGRES_DB:-ems}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ./backend
+    container_name: ems-backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-ems}
+      DB_USERNAME: ${POSTGRES_USER:-ems}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-ems}
+      JWT_SECRET: ${JWT_SECRET:-ems-dev-only-secret-change-me-in-production-2026-32bytes}
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
+      APP_COOKIE_SECURE: "false"
+      APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Tunis}
+      EMS_DEMO_DATA: ${EMS_DEMO_DATA:-true}
+      EMS_ADMIN_EMAIL: ${EMS_ADMIN_EMAIL:-admin@ems.local}
+      EMS_ADMIN_PASSWORD: ${EMS_ADMIN_PASSWORD:-Admin@123456}
+      EMS_JOBS_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ems_storage:/app/data/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: ems-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_started
+
+volumes:
+  ems_pgdata:
+  ems_storage:
