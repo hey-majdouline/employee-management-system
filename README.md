@@ -14,7 +14,7 @@ Application web de gestion des ressources humaines : employés, départements et
 | [Modèle de données](docs/phase-1/03-modele-de-donnees.md) | ERD, dictionnaire des 22 tables, contraintes, index, règles de calcul, seed |
 | [Questions ouvertes](docs/phase-1/04-questions-ouvertes.md) | Ambiguïtés du cahier des charges et propositions par défaut (Q01–Q18) |
 | [Feuille de route & TODO list](docs/roadmap-todo.md) | Socle (S1–S10) et backlog priorisé (T01–T67) |
-| [Guide de déploiement gratuit](docs/deployment.md) | Vercel (frontend) + Render (backend Docker) + Neon (PostgreSQL) : étapes, variables, checklist, dépannage |
+| [Guide de déploiement gratuit](docs/deployment.md) | Vercel (frontend) + Railway (backend Docker) + Neon (PostgreSQL) : étapes, variables, checklist, dépannage |
 | [Collection Postman](docs/postman/EMS.postman_collection.json) | Tous les endpoints clés (Auth, Employés, Congés, Pointage, Documents, Admin) |
 
 ## Stack
@@ -105,13 +105,13 @@ Pense à renseigner la description du dépôt et les *topics* sur GitHub (`sprin
 
 ## Déploiement gratuit (portfolio en ligne)
 
-Voir [docs/deployment.md](docs/deployment.md) — architecture **Vercel (frontend) + Render Docker (backend) + Neon (PostgreSQL)**, 100 % gratuite et sans expiration de la base :
+Voir [docs/deployment.md](docs/deployment.md) — architecture **Vercel (frontend) + Railway (backend Docker) + Neon (PostgreSQL)**, 100 % gratuite, sans carte bancaire et sans expiration de la base :
 
-1. **Neon** : créer la base PostgreSQL (plan Free permanent) → récupérer l'URL JDBC.
-2. **Render** : Web Service Docker (dossier `backend`, plan Free) + variables d'environnement (`DB_URL`, `JWT_SECRET`, `EMS_DEMO_DATA=true`, `APP_COOKIE_SECURE=true`…).
-3. **Vercel** : importer le dépôt (dossier `frontend`), remplacer l'URL Render dans `frontend/vercel.json` → le rewrite `/api/*` garde un cookie `SameSite=Strict` same-origin.
+1. **Neon** : base PostgreSQL (plan Free permanent) → récupérer l'URL JDBC. ✅ en ligne.
+2. **Railway** : service Docker (dossier `backend`, plan Free : 5 $ de crédit d'usage offert par mois, sans carte) + variables d'environnement (`DB_URL`, `JWT_SECRET`, `EMS_DEMO_DATA=true`, `APP_COOKIE_SECURE=true`…). ✅ en ligne : `https://employee-management-system-production-6e5df4e1.up.railway.app/actuator/health` → `UP`.
+3. **Vercel** : importer le dépôt (dossier `frontend`) ; `frontend/vercel.json` pointe déjà vers Railway → le rewrite `/api/*` garde un cookie `SameSite=Strict` same-origin. ⏳ déploiement Vercel à finaliser.
 
-Le guide détaille les variables, la checklist post-déploiement (session au rechargement, PDF, admin) et le dépannage. Les étapes cloud n'ont pas été exécutées par l'assistant (comptes personnels) ; la configuration locale est testée.
+Le guide détaille les variables, la checklist post-déploiement (session au rechargement, PDF, admin) et le dépannage (dont les erreurs réelles rencontrées : Root Directory, `DB_URL`, port du domaine). Backend Railway + base Neon vérifiés en ligne (`/actuator/health` 200, `/v3/api-docs` 200) ; l'import Vercel reste à faire avec un compte personnel.
 
 ## Tests et vérifications
 
@@ -190,7 +190,7 @@ Voir [`.env.example`](.env.example) pour la liste complète.
 ├── docs/
 │   ├── phase-1/              Dossier de conception (4 documents)
 │   ├── postman/              Collection Postman v1
-│   ├── deployment.md         Guide de déploiement gratuit Vercel + Render + Neon
+│   ├── deployment.md         Guide de déploiement gratuit Vercel + Railway + Neon
 │   └── roadmap-todo.md       Feuille de route et backlog
 ├── .github/workflows/ci.yml  CI : backend (PostgreSQL 18 en service), frontend, images Docker
 ├── docker-compose.yml        Développement (db + backend + frontend)
@@ -213,7 +213,7 @@ Voir [`.env.example`](.env.example) pour la liste complète.
 ## Limites connues / restant à faire
 
 - **Docker & CI** : dépôt GitHub en ligne et **CI GitHub Actions verte au 1er run** (tests backend sur PostgreSQL 18, build + tests frontend, build des images Docker). `docker compose up` en local reste non exécuté ici (Docker Desktop indisponible sans droits administrateur).
-- **Déploiement en ligne** : configuration prête (`docs/deployment.md`, `frontend/vercel.json`) ; comptes Neon / Render / Vercel à créer (étapes non exécutées par l'assistant).
+- **Déploiement en ligne** : Neon (base) et Railway (backend Docker) déployés et vérifiés en ligne (`/actuator/health` → `UP`) ; `frontend/vercel.json` pointe vers Railway. Reste à importer le dépôt sur Vercel (dossier `frontend`) avec ton compte et à mettre l'URL Vercel dans `APP_CORS_ALLOWED_ORIGINS` / `APP_FRONTEND_URL` sur Railway.
 - **Tests E2E navigateur** (Playwright) et tests de charge : dans le backlog (T59, T60).
 - **Fonctionnalités du backlog** (T01–T67) : non commencées, voir [docs/roadmap-todo.md](docs/roadmap-todo.md).
 
