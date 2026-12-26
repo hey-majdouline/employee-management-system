@@ -109,9 +109,11 @@ Voir [docs/deployment.md](docs/deployment.md) — architecture **Vercel (fronten
 
 1. **Neon** : base PostgreSQL (plan Free permanent) → récupérer l'URL JDBC. ✅ en ligne.
 2. **Railway** : service Docker (dossier `backend`, plan Free : 5 $ de crédit d'usage offert par mois, sans carte) + variables d'environnement (`DB_URL`, `JWT_SECRET`, `EMS_DEMO_DATA=true`, `APP_COOKIE_SECURE=true`…). ✅ en ligne : `https://employee-management-system-production-6e5df4e1.up.railway.app/actuator/health` → `UP`.
-3. **Vercel** : importer le dépôt (dossier `frontend`) ; `frontend/vercel.json` pointe déjà vers Railway → le rewrite `/api/*` garde un cookie `SameSite=Strict` same-origin. ⏳ déploiement Vercel à finaliser.
+3. **Vercel** : importer le dépôt (dossier `frontend`) ; `frontend/vercel.json` pointe déjà vers Railway → le rewrite `/api/*` garde un cookie `SameSite=Strict` same-origin. ✅ en ligne : **<https://employee-management-system-omega-tan.vercel.app>**.
 
-Le guide détaille les variables, la checklist post-déploiement (session au rechargement, PDF, admin) et le dépannage (dont les erreurs réelles rencontrées : Root Directory, `DB_URL`, port du domaine). Backend Railway + base Neon vérifiés en ligne (`/actuator/health` 200, `/v3/api-docs` 200) ; l'import Vercel reste à faire avec un compte personnel.
+**Démo en ligne :** <https://employee-management-system-omega-tan.vercel.app> — connexion `rh@ems.local` / `Demo@123456` (données de démonstration, `EMS_DEMO_DATA=true`). Le service Railway s'endort après 5–10 min sans visite : le premier appel peut prendre quelques dizaines de secondes.
+
+Le guide détaille les variables, la checklist post-déploiement (session au rechargement, PDF, admin) et le dépannage (dont les erreurs réelles rencontrées : Root Directory, `DB_URL`, port du domaine). Vérifications en ligne effectuées : `/actuator/health` 200 (`UP`), `/v3/api-docs` 200, page Vercel 200, rewrite SPA `/dashboard` 200, `/api/v1/auth/me` sans token → 401 `ProblemDetail` JSON, connexion `rh@ems.local` → 200 + cookie `HttpOnly; SameSite=Strict`, `/api/v1/auth/refresh` → 200.
 
 ## Tests et vérifications
 

@@ -3,7 +3,7 @@
 > **Statut (26/12/2026) :**
 > - **Neon (PostgreSQL 18)** : créé et connecté ✅ (base `neondb`, utilisateur `neondb_owner`).
 > - **Railway (backend Spring Boot, Docker)** : déployé et en ligne ✅ — `https://employee-management-system-production-6e5df4e1.up.railway.app/actuator/health` renvoie `{"status":"UP"}`. Plan **Free / essai** sans carte bancaire (5 $ de crédit d'usage offert par mois).
-> - **Vercel (frontend React)** : `frontend/vercel.json` pointe vers le backend Railway ; import du dépôt et déploiement à faire sur [vercel.com/new](https://vercel.com/new).
+> - **Vercel (frontend React)** : déployé et en ligne ✅ — **https://employee-management-system-omega-tan.vercel.app** (root directory `frontend`, rewrite `/api/*` vers Railway). Vérifié : page 200, `/dashboard` 200 (fallback SPA), `/api/v1/auth/me` sans token → 401 JSON `ProblemDetail`, login `rh@ems.local` → 200 + cookie `HttpOnly; SameSite=Strict`, refresh → 200.
 >
 > Les limites gratuites citées sont celles publiées par les éditeurs (vérifiées en décembre 2026) et peuvent évoluer.
 
@@ -121,10 +121,11 @@ Inconvénient : le cookie de refresh devient un cookie **tiers**, bloqué par Sa
 
 ## 7. Checklist de vérification après déploiement
 
-- [x] `GET https://<backend>.up.railway.app/actuator/health` → `{"status":"UP"}`.
-- [ ] `https://<app>.vercel.app` affiche la page de connexion ; un rechargement de `/dashboard` ne renvoie pas de 404.
-- [ ] Connexion `rh@ems.local` / `Demo@123456` (si `EMS_DEMO_DATA=true`) → tableau de bord RH avec données.
-- [ ] **Recharger la page** (`F5`) : la session est restaurée via le cookie de refresh (preuve que le rewrite et le cookie `Secure` fonctionnent).
+- [x] `GET https://employee-management-system-production-6e5df4e1.up.railway.app/actuator/health` → `{"status":"UP"}`.
+- [x] `https://employee-management-system-omega-tan.vercel.app` répond 200 ; `/dashboard` renvoie aussi le `index.html` (fallback SPA, pas de 404).
+- [x] Connexion API `rh@ems.local` / `Demo@123456` à travers le rewrite Vercel → 200 + cookie `ems_refresh` `HttpOnly; SameSite=Strict; Path=/api/v1/auth`.
+- [ ] Connexion dans le navigateur → tableau de bord RH avec données, puis **recharger la page** (`F5`) : la session est restaurée via le cookie de refresh.
+- [ ] Mettre `APP_CORS_ALLOWED_ORIGINS=https://employee-management-system-omega-tan.vercel.app`, `APP_FRONTEND_URL=https://employee-management-system-omega-tan.vercel.app` et vérifier `APP_COOKIE_SECURE=true` sur Railway, puis redéployer.
 - [ ] Parcours congé, pointage (check-in/check-out), demande de document → validation RH → téléchargement PDF (`%PDF`).
 - [ ] Déconnexion → le refresh est refusé (retour à `/login`).
 - [ ] `admin@ems.local` avec `EMS_ADMIN_PASSWORD` → changement de mot de passe forcé, puis accès aux pages Administration.
