@@ -434,7 +434,7 @@ export function EmployeeFormPage() {
                 </span>
               </div>
               <div className="field">
-                <label htmlFor="emp-salary">Salaire de base (TND)</label>
+                <label htmlFor="emp-salary">Salaire de base (MAD)</label>
                 <input
                   id="emp-salary"
                   type="number"

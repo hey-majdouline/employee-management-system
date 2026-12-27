@@ -147,7 +147,7 @@ Voir [`.env.example`](.env.example) pour la liste complète.
 | `EMS_ADMIN_EMAIL` / `EMS_ADMIN_PASSWORD` | `admin@ems.local` / `Admin@123456` | Compte administrateur initial |
 | `EMS_DEMO_DATA` | `false` | Jeu de démonstration (dev uniquement) |
 | `EMS_JOBS_ENABLED`, `EMS_DAY_CLOSE_CRON`, `EMS_YEAR_ROLLOVER_CRON` | `true`, `0 30 23 * * *`, `0 5 0 1 1 *` | Clôture de journée + bascule des soldes |
-| `APP_TIMEZONE` | `Africa/Tunis` | Fuseau de référence |
+| `APP_TIMEZONE` | `Africa/Casablanca` | Fuseau de référence (devise par défaut : `MAD`) |
 | `APP_STORAGE_PATH` | `./data/storage` | Stockage des PDF générés |
 | `VITE_API_URL` | `/api/v1` | URL de base de l'API côté frontend |
 

@@ -769,8 +769,8 @@ ORDER BY lr.created_at;
 | `company.city` | – | STRING | |
 | `company.phone` | – | STRING | |
 | `company.email` | – | STRING | |
-| `company.currency` | `TND` (exemple) | STRING | Devise des documents |
-| `app.timezone` | `Africa/Tunis` (exemple) | STRING | Fuseau de référence pour `work_date`, retards, jobs |
+| `company.currency` | `MAD` | STRING | Devise des documents |
+| `app.timezone` | `Africa/Casablanca` | STRING | Fuseau de référence pour `work_date`, retards, jobs |
 | `work.start_time` | `08:30` | TIME | Début de journée |
 | `work.end_time` | `17:00` | TIME | Fin de journée |
 | `work.late_tolerance_minutes` | `10` | INTEGER | Tolérance avant retard |

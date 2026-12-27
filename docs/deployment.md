@@ -75,7 +75,7 @@ Le navigateur ne voit qu'**une seule origine** (`https://<app>.vercel.app`) : le
 | `APP_COOKIE_SAME_SITE` | `Strict` | laisser par défaut avec le rewrite Vercel |
 | `APP_CORS_ALLOWED_ORIGINS` | `https://<app>.vercel.app` | à mettre après création du projet Vercel |
 | `APP_FRONTEND_URL` | `https://<app>.vercel.app` | liens éventuels |
-| `APP_TIMEZONE` | `Africa/Tunis` | fuseau métier |
+| `APP_TIMEZONE` | `Africa/Casablanca` | fuseau métier (devise par défaut `MAD` via les paramètres ; peut aussi être changé dans Administration → Paramètres) |
 | `EMS_JOBS_ENABLED` | `true` | clôture de journée + détection des absences |
 | `APP_STORAGE_PATH` | `/app/data/storage` | voir limite ci-dessous |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=60 -Duser.timezone=UTC` | marge mémoire pour 0,5 Go |

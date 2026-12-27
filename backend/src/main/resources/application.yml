@@ -46,7 +46,7 @@ springdoc:
     path: /v3/api-docs
 
 app:
-  timezone: ${APP_TIMEZONE:Africa/Tunis}
+  timezone: ${APP_TIMEZONE:Africa/Casablanca}
   frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
   storage:
     path: ${APP_STORAGE_PATH:./data/storage}

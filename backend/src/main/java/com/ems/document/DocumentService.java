@@ -191,7 +191,7 @@ public class DocumentService {
         if (type.isRequiresArchivedEmployee() && employee.getStatus() != EmployeeStatus.ARCHIVED) {
             throw ApiException.unprocessable("Le certificat de travail exige un employé archivé");
         }
-        int year = LocalDate.now(ZoneId.of(settingsService.get("app.timezone", "Africa/Tunis"))).getYear();
+        int year = LocalDate.now(ZoneId.of(settingsService.get("app.timezone", "Africa/Casablanca"))).getYear();
         String reference = nextReference(type, year);
         String email = userRepository.findById(employee.getUserId()).map(u -> u.getEmail()).orElse("");
         String departmentName = departmentRepository.findById(employee.getDepartmentId()).map(Department::getName).orElse("-");
@@ -209,7 +209,7 @@ public class DocumentService {
         PdfService.PdfContext ctx = new PdfService.PdfContext(employee, email, departmentName, positionName,
                 settingsService.get("company.name", "Mon Entreprise"), settingsService.get("company.address", ""),
                 settingsService.get("company.city", ""), settingsService.get("company.phone", ""),
-                settingsService.get("company.email", ""), settingsService.get("company.currency", "TND"),
+                settingsService.get("company.email", ""), settingsService.get("company.currency", "MAD"),
                 managerName, presentDays, absentDays);
         byte[] pdf = pdfService.generate(type, request, reference, ctx);
 

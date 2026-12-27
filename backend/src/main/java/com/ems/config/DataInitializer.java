@@ -344,8 +344,8 @@ public class DataInitializer implements ApplicationRunner {
         e.setManagerId(managerId);
         e.setBaseSalary(salary);
         e.setPhone(phone);
-        e.setCity("Tunis");
-        e.setNationality("Tunisienne");
+        e.setCity("Casablanca");
+        e.setNationality("Marocaine");
         e.setStatus(EmployeeStatus.ACTIVE);
         return employeeRepository.save(e);
     }

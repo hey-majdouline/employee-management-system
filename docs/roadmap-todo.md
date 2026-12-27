@@ -4,7 +4,7 @@
 > 1. **Socle — à faire dès maintenant** : ce sans quoi l'application ne peut pas fonctionner ou ne serait pas professionnelle ;
 > 2. **Backlog — à faire plus tard** : fonctionnalités utiles, logiques et valorisantes pour le projet, mais non bloquantes pour la V1.
 >
-> Décisions par défaut de la Phase 1 appliquées (Q01–Q18) : rôle unique avec héritage, jours ouvrés, débit du solde à l'approbation RH finale, une session de pointage par jour, salaire visible RH uniquement, etc. Localisation : paramètres modifiables (`TND`, `Africa/Tunis`, fériés configurables).
+> Décisions par défaut de la Phase 1 appliquées (Q01–Q18) : rôle unique avec héritage, jours ouvrés, débit du solde à l'approbation RH finale, une session de pointage par jour, salaire visible RH uniquement, etc. Localisation : paramètres modifiables (`MAD`, `Africa/Casablanca`, fériés configurables).
 
 ---
 

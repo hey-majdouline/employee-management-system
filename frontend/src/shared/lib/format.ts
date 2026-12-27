@@ -95,7 +95,7 @@ export function fmtNumber(value: number | null | undefined, maxDecimals = 2): st
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: maxDecimals }).format(value);
 }
 
-export function fmtMoney(value: number | null | undefined, currency = 'TND'): string {
+export function fmtMoney(value: number | null | undefined, currency = 'MAD'): string {
   if (value == null) return '—';
   return `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${currency}`;
 }

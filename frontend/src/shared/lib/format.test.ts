@@ -60,12 +60,12 @@ describe('format — nombres et durées', () => {
     expect(fmtFileSize(2 * 1024 * 1024)).toBe('2.0 Mo');
   });
 
-  it('formate un montant en TND', () => {
+  it('formate un montant en MAD', () => {
     expect(fmtMoney(null)).toBe('—');
     const formatted = fmtMoney(2500);
     expect(formatted).toContain('2');
     expect(formatted).toContain('500,00');
-    expect(formatted).toContain('TND');
+    expect(formatted).toContain('MAD');
   });
 });
 

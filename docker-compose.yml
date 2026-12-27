@@ -35,7 +35,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-ems-dev-only-secret-change-me-in-production-2026-32bytes}
       APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
       APP_COOKIE_SECURE: "false"
-      APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Tunis}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Casablanca}
       EMS_DEMO_DATA: ${EMS_DEMO_DATA:-true}
       EMS_ADMIN_EMAIL: ${EMS_ADMIN_EMAIL:-admin@ems.local}
       EMS_ADMIN_PASSWORD: ${EMS_ADMIN_PASSWORD:-Admin@123456}
