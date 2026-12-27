@@ -193,14 +193,35 @@ public class DataInitializer implements ApplicationRunner {
         List<PublicHoliday> holidays = new ArrayList<>();
         int[] years = {2026, 2027};
         for (int year : years) {
+            // Jours fériés marocains à date fixe (calendrier grégorien)
             holidays.add(holiday(LocalDate.of(year, 1, 1), "Nouvel An"));
-            holidays.add(holiday(LocalDate.of(year, 3, 20), "Fête de l'Indépendance"));
-            holidays.add(holiday(LocalDate.of(year, 4, 9), "Journée des Martyrs"));
+            holidays.add(holiday(LocalDate.of(year, 1, 11), "Manifeste de l'Indépendance"));
+            holidays.add(holiday(LocalDate.of(year, 1, 14), "Nouvel An amazigh (Yennayer)"));
             holidays.add(holiday(LocalDate.of(year, 5, 1), "Fête du Travail"));
-            holidays.add(holiday(LocalDate.of(year, 7, 25), "Fête de la République"));
-            holidays.add(holiday(LocalDate.of(year, 8, 13), "Fête de la Femme"));
-            holidays.add(holiday(LocalDate.of(year, 10, 15), "Fête de l'Évacuation"));
+            holidays.add(holiday(LocalDate.of(year, 7, 30), "Fête du Trône"));
+            holidays.add(holiday(LocalDate.of(year, 8, 14), "Oued Eddahab"));
+            holidays.add(holiday(LocalDate.of(year, 8, 20), "Révolution du Roi et du Peuple"));
+            holidays.add(holiday(LocalDate.of(year, 8, 21), "Fête de la Jeunesse"));
+            holidays.add(holiday(LocalDate.of(year, 10, 31), "Aïd Al Wahda (Fête de l'Unité)"));
+            holidays.add(holiday(LocalDate.of(year, 11, 6), "Marche Verte"));
+            holidays.add(holiday(LocalDate.of(year, 11, 18), "Fête de l'Indépendance"));
         }
+        // Fêtes religieuses (calendrier hégirien) : dates officielles 2026,
+        // dates prévisionnelles pour 2027 (modifiables dans l'application)
+        holidays.add(holiday(LocalDate.of(2026, 3, 20), "Aïd Al-Fitr (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2026, 3, 21), "Aïd Al-Fitr (2e jour)"));
+        holidays.add(holiday(LocalDate.of(2026, 5, 27), "Aïd Al-Adha (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2026, 5, 28), "Aïd Al-Adha (2e jour)"));
+        holidays.add(holiday(LocalDate.of(2026, 6, 17), "1er Moharram (Nouvel An hégirien)"));
+        holidays.add(holiday(LocalDate.of(2026, 8, 25), "Aïd Al-Mawlid (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2026, 8, 26), "Aïd Al-Mawlid (2e jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 3, 10), "Aïd Al-Fitr (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 3, 11), "Aïd Al-Fitr (2e jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 5, 17), "Aïd Al-Adha (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 5, 18), "Aïd Al-Adha (2e jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 6, 6), "1er Moharram (Nouvel An hégirien)"));
+        holidays.add(holiday(LocalDate.of(2027, 8, 15), "Aïd Al-Mawlid (1er jour)"));
+        holidays.add(holiday(LocalDate.of(2027, 8, 16), "Aïd Al-Mawlid (2e jour)"));
         for (PublicHoliday holiday : holidays) {
             if (!holidayRepository.existsByHolidayDate(holiday.getHolidayDate())) {
                 holidayRepository.save(holiday);
