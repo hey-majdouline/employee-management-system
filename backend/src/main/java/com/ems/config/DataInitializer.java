@@ -133,60 +133,101 @@ public class DataInitializer implements ApplicationRunner {
         log.info("Compte administrateur initial créé : {} (changement de mot de passe obligatoire à la première connexion)", email);
     }
 
+    /**
+     * Jeu de démonstration idempotent : complète aussi une base existante (démo en ligne)
+     * avec les nouvelles équipes / comptes manquants, sans dupliquer ce qui existe déjà.
+     */
     private void bootstrapDemoData() {
-        if (departmentRepository.count() > 0) {
-            return;
+        boolean fresh = departmentRepository.count() == 0;
+        if (fresh) {
+            log.info("Initialisation des données de démonstration (EMS_DEMO_DATA=true)");
         }
-        log.info("Initialisation des données de démonstration (EMS_DEMO_DATA=true)");
         Map<String, Department> departments = new java.util.LinkedHashMap<>();
-        departments.put("DIRECTION", department("DIRECTION", "Direction générale", "Pilotage stratégique de l'entreprise"));
-        departments.put("RH", department("RH", "Ressources humaines", "Gestion administrative du personnel"));
-        departments.put("IT", department("IT", "Informatique", "Développement et systèmes d'information"));
-        departments.put("FINANCE", department("FINANCE", "Finance", "Comptabilité et contrôle de gestion"));
-        departments.put("COMMERCIAL", department("COMMERCIAL", "Commercial", "Ventes et relation client"));
-        departmentRepository.saveAll(departments.values());
+        departments.put("DIRECTION", ensureDepartment("DIRECTION", "Direction générale", "Pilotage stratégique de l'entreprise"));
+        departments.put("RH", ensureDepartment("RH", "Ressources humaines", "Gestion administrative du personnel"));
+        departments.put("IT", ensureDepartment("IT", "Informatique", "Développement et systèmes d'information"));
+        departments.put("FINANCE", ensureDepartment("FINANCE", "Finance", "Comptabilité et contrôle de gestion"));
+        departments.put("COMMERCIAL", ensureDepartment("COMMERCIAL", "Commercial", "Ventes et relation client"));
 
         Map<String, Position> positions = new java.util.LinkedHashMap<>();
-        positions.put("DIRECTEUR", position("DIRECTEUR", "Directeur général", "Direction de l'entreprise"));
-        positions.put("RESP_RH", position("RESP_RH", "Responsable RH", "Encadrement du service RH"));
-        positions.put("RESP_IT", position("RESP_IT", "Responsable informatique", "Encadrement de l'équipe IT"));
-        positions.put("DEV", position("DEV", "Développeur", "Développement d'applications"));
-        positions.put("COMPTA", position("COMPTA", "Comptable", "Comptabilité générale"));
-        positions.put("COMMERCIAL", position("COMMERCIAL", "Chargé de clientèle", "Développement commercial"));
-        positionRepository.saveAll(positions.values());
+        positions.put("DIRECTEUR", ensurePosition("DIRECTEUR", "Directeur général", "Direction de l'entreprise"));
+        positions.put("RESP_RH", ensurePosition("RESP_RH", "Responsable RH", "Encadrement du service RH"));
+        positions.put("RESP_IT", ensurePosition("RESP_IT", "Responsable informatique", "Encadrement de l'équipe IT"));
+        positions.put("DEV", ensurePosition("DEV", "Développeur", "Développement d'applications"));
+        positions.put("COMPTA", ensurePosition("COMPTA", "Comptable", "Comptabilité générale"));
+        positions.put("COMMERCIAL", ensurePosition("COMMERCIAL", "Chargé de clientèle", "Développement commercial"));
+        positions.put("RESP_FINANCE", ensurePosition("RESP_FINANCE", "Responsable finance", "Encadrement de l'équipe finance"));
+        positions.put("RESP_COMMERCIAL", ensurePosition("RESP_COMMERCIAL", "Responsable commercial", "Encadrement de l'équipe commerciale"));
+        positions.put("CONTROLEUR", ensurePosition("CONTROLEUR", "Contrôleur de gestion", "Contrôle budgétaire et pilotage de la performance"));
 
-        seedHolidays();
+        if (fresh) {
+            seedHolidays();
+        }
 
         // Direction
         User dgUser = demoUser("dg@ems.local", "MANAGER");
-        Employee dg = demoEmployee(dgUser, "EMP-0001", "Nadia", "Khelifi", "FEMALE", LocalDate.of(2020, 1, 15),
+        Employee dg = ensureDemoEmployee(dgUser, "EMP-0001", "Nadia", "Khelifi", "FEMALE", LocalDate.of(2020, 1, 15),
                 departments.get("DIRECTION"), positions.get("DIRECTEUR"), null, new BigDecimal("6500.00"), "75 000 000");
         // RH
         User rhUser = demoUser("rh@ems.local", "HR_MANAGER");
-        Employee rh = demoEmployee(rhUser, "EMP-0002", "Amina", "Ben Salah", "FEMALE", LocalDate.of(2021, 3, 1),
-                departments.get("RH"), positions.get("RESP_RH"), dg.getId(), new BigDecimal("4200.00"), "22 000 000");
-        // Manager IT
+        ensureDemoEmployee(rhUser, "EMP-0002", "Amina", "Ben Salah", "FEMALE", LocalDate.of(2021, 3, 1),
+                departments.get("RH"), positions.get("RESP_RH"), dg, new BigDecimal("4200.00"), "22 000 000");
+
+        // Équipe IT (manager : Karim Trabelsi)
         User managerUser = demoUser("manager@ems.local", "MANAGER");
-        Employee manager = demoEmployee(managerUser, "EMP-0003", "Karim", "Trabelsi", "MALE", LocalDate.of(2021, 9, 15),
-                departments.get("IT"), positions.get("RESP_IT"), dg.getId(), new BigDecimal("4800.00"), "20 000 000");
-        // Employés IT
+        Employee managerIt = ensureDemoEmployee(managerUser, "EMP-0003", "Karim", "Trabelsi", "MALE", LocalDate.of(2021, 9, 15),
+                departments.get("IT"), positions.get("RESP_IT"), dg, new BigDecimal("4800.00"), "20 000 000");
         User dev1User = demoUser("employe@ems.local", "EMPLOYEE");
-        Employee dev1 = demoEmployee(dev1User, "EMP-0004", "Leila", "Gharbi", "FEMALE", LocalDate.of(2023, 2, 1),
-                departments.get("IT"), positions.get("DEV"), manager.getId(), new BigDecimal("2600.00"), "15 000 000");
+        Employee dev1 = ensureDemoEmployee(dev1User, "EMP-0004", "Leila", "Gharbi", "FEMALE", LocalDate.of(2023, 2, 1),
+                departments.get("IT"), positions.get("DEV"), managerIt, new BigDecimal("2600.00"), "15 000 000");
         User dev2User = demoUser("employe2@ems.local", "EMPLOYEE");
-        Employee dev2 = demoEmployee(dev2User, "EMP-0005", "Youssef", "Ayari", "MALE", LocalDate.of(2024, 9, 1),
-                departments.get("IT"), positions.get("DEV"), manager.getId(), new BigDecimal("2400.00"), "12 000 000");
-        // RH : second employé
-        User emp2User = demoUser("employe3@ems.local", "EMPLOYEE");
-        demoEmployee(emp2User, "EMP-0006", "Sarra", "Mejri", "FEMALE", LocalDate.of(2022, 6, 1),
-                departments.get("FINANCE"), positions.get("COMPTA"), manager.getId(), new BigDecimal("2800.00"), "10 000 000");
+        ensureDemoEmployee(dev2User, "EMP-0005", "Youssef", "Ayari", "MALE", LocalDate.of(2024, 9, 1),
+                departments.get("IT"), positions.get("DEV"), managerIt, new BigDecimal("2400.00"), "12 000 000");
+        User dev3User = demoUser("employe4@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(dev3User, "EMP-0007", "Mehdi", "Alaoui", "MALE", LocalDate.of(2024, 2, 12),
+                departments.get("IT"), positions.get("DEV"), managerIt, new BigDecimal("2500.00"), "66 000 000");
+
+        // Équipe Finance (manager : Salma Idrissi)
+        User managerFinUser = demoUser("manager2@ems.local", "MANAGER");
+        Employee managerFin = ensureDemoEmployee(managerFinUser, "EMP-0008", "Salma", "Idrissi", "FEMALE", LocalDate.of(2021, 4, 12),
+                departments.get("FINANCE"), positions.get("RESP_FINANCE"), dg, new BigDecimal("5000.00"), "66 100 000");
+        User fin1User = demoUser("employe3@ems.local", "EMPLOYEE");
+        Employee fin1 = ensureDemoEmployee(fin1User, "EMP-0006", "Sarra", "Mejri", "FEMALE", LocalDate.of(2022, 6, 1),
+                departments.get("FINANCE"), positions.get("COMPTA"), managerFin, new BigDecimal("2800.00"), "10 000 000");
+        if (fin1.getManagerId() == null || fin1.getManagerId().equals(managerIt.getId())) {
+            // Rattrapage d'une base déjà initialisée : Sarra (Finance) passe de l'équipe IT à l'équipe Finance.
+            fin1.setManagerId(managerFin.getId());
+            employeeRepository.save(fin1);
+        }
+        User fin2User = demoUser("employe5@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(fin2User, "EMP-0009", "Omar", "Bennani", "MALE", LocalDate.of(2023, 9, 4),
+                departments.get("FINANCE"), positions.get("CONTROLEUR"), managerFin, new BigDecimal("3200.00"), "66 200 000");
+        User fin3User = demoUser("employe6@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(fin3User, "EMP-0010", "Nada", "Chraibi", "FEMALE", LocalDate.of(2024, 1, 15),
+                departments.get("FINANCE"), positions.get("COMPTA"), managerFin, new BigDecimal("2600.00"), "66 300 000");
+
+        // Équipe Commerciale (manager : Yassine El Fassi)
+        User managerComUser = demoUser("manager3@ems.local", "MANAGER");
+        Employee managerCom = ensureDemoEmployee(managerComUser, "EMP-0011", "Yassine", "El Fassi", "MALE", LocalDate.of(2021, 6, 1),
+                departments.get("COMMERCIAL"), positions.get("RESP_COMMERCIAL"), dg, new BigDecimal("4900.00"), "66 400 000");
+        User com1User = demoUser("employe7@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(com1User, "EMP-0012", "Imane", "Lahlou", "FEMALE", LocalDate.of(2023, 3, 6),
+                departments.get("COMMERCIAL"), positions.get("COMMERCIAL"), managerCom, new BigDecimal("2700.00"), "66 500 000");
+        User com2User = demoUser("employe8@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(com2User, "EMP-0013", "Anas", "Berrada", "MALE", LocalDate.of(2023, 10, 2),
+                departments.get("COMMERCIAL"), positions.get("COMMERCIAL"), managerCom, new BigDecimal("2650.00"), "66 600 000");
+        User com3User = demoUser("employe9@ems.local", "EMPLOYEE");
+        ensureDemoEmployee(com3User, "EMP-0014", "Rania", "Tazi", "FEMALE", LocalDate.of(2024, 5, 20),
+                departments.get("COMMERCIAL"), positions.get("COMMERCIAL"), managerCom, new BigDecimal("2550.00"), "66 700 000");
 
         LocalDate today = LocalDate.now(settingsService.zone());
         for (Employee employee : employeeRepository.findAll()) {
             leaveService.initializeBalances(employee.getId(), today.getYear());
         }
 
-        seedDemoActivity(dgUser, rhUser, dev1User, dev1, manager, today);
+        if (fresh) {
+            seedDemoActivity(dgUser, rhUser, dev1User, dev1, managerIt, today);
+        }
     }
 
     private void seedHolidays() {
@@ -312,6 +353,16 @@ public class DataInitializer implements ApplicationRunner {
         return d;
     }
 
+    private Department ensureDepartment(String code, String name, String description) {
+        return departmentRepository.findByCodeIgnoreCase(code)
+                .orElseGet(() -> departmentRepository.save(department(code, name, description)));
+    }
+
+    private Position ensurePosition(String code, String title, String description) {
+        return positionRepository.findByCodeIgnoreCase(code)
+                .orElseGet(() -> positionRepository.save(position(code, title, description)));
+    }
+
     private Department department(String code, String name, String description) {
         Department d = new Department();
         d.setCode(code);
@@ -328,6 +379,27 @@ public class DataInitializer implements ApplicationRunner {
         p.setDescription(description);
         p.setActive(true);
         return p;
+    }
+
+    private Employee ensureDemoEmployee(User user, String number, String firstName, String lastName, String gender,
+                                       LocalDate hireDate, Department department, Position position, Employee manager,
+                                       BigDecimal salary, String phone) {
+        return employeeRepository.findByUserId(user.getId())
+                .orElseGet(() -> demoEmployee(user, freeEmployeeNumber(number), firstName, lastName, gender, hireDate,
+                        department, position, manager == null ? null : manager.getId(), salary, phone));
+    }
+
+    private String freeEmployeeNumber(String preferred) {
+        if (!employeeRepository.existsByEmployeeNumber(preferred)) {
+            return preferred;
+        }
+        int n = 100;
+        String candidate = "EMP-" + String.format("%04d", n);
+        while (employeeRepository.existsByEmployeeNumber(candidate)) {
+            n++;
+            candidate = "EMP-" + String.format("%04d", n);
+        }
+        return candidate;
     }
 
     private PublicHoliday holiday(LocalDate date, String name) {

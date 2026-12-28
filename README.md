@@ -81,12 +81,27 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 ### Comptes de démonstration (`EMS_DEMO_DATA=true`)
 
+Chaque rôle a son propre espace (menus et données filtrés par permissions et par périmètre) : l'employé voit uniquement ses congés, pointages, documents et son profil ; le manager voit son tableau de bord d'équipe, **son équipe** (et uniquement elle), les demandes de congé et présences de son équipe.
+
 | Rôle | E-mail | Mot de passe |
 |---|---|---|
 | ADMIN | `admin@ems.local` | `Admin@123456` (changement forcé au 1er login) |
 | HR_MANAGER | `rh@ems.local` | `Demo@123456` |
-| MANAGER | `manager@ems.local`, `dg@ems.local` | `Demo@123456` |
-| EMPLOYEE | `employe@ems.local`, `employe2@ems.local`, `employe3@ems.local` | `Demo@123456` |
+| MANAGER (DG) | `dg@ems.local` — Nadia Khelifi | `Demo@123456` |
+| MANAGER IT | `manager@ems.local` — Karim Trabelsi | `Demo@123456` |
+| MANAGER Finance | `manager2@ems.local` — Salma Idrissi | `Demo@123456` |
+| MANAGER Commercial | `manager3@ems.local` — Yassine El Fassi | `Demo@123456` |
+| EMPLOYEE | `employe@ems.local`, `employe2@ems.local`, `employe4@ems.local` (IT) ; `employe3@ems.local`, `employe5@ems.local`, `employe6@ems.local` (Finance) ; `employe7@ems.local`, `employe8@ems.local`, `employe9@ems.local` (Commercial) | `Demo@123456` |
+
+**Équipes de démonstration (plusieurs managers, chacun avec son équipe) :**
+
+| Équipe | Manager | Membres |
+|---|---|---|
+| IT | Karim Trabelsi (`manager@ems.local`) | Leila Gharbi (`employe@ems.local`), Youssef Ayari (`employe2@ems.local`), Mehdi Alaoui (`employe4@ems.local`) |
+| Finance | Salma Idrissi (`manager2@ems.local`) | Sarra Mejri (`employe3@ems.local`), Omar Bennani (`employe5@ems.local`), Nada Chraibi (`employe6@ems.local`) |
+| Commercial | Yassine El Fassi (`manager3@ems.local`) | Imane Lahlou (`employe7@ems.local`), Anas Berrada (`employe8@ems.local`), Rania Tazi (`employe9@ems.local`) |
+
+La DG (Nadia Khelifi) et la responsable RH (Amina Ben Salah) chapeautent les trois équipes.
 
 ## Dépôt GitHub
 
@@ -122,13 +137,13 @@ Le guide détaille les variables, la checklist post-déploiement (session au rec
 |---|---|---|
 | Compilation + tests frontend | `cd frontend && npm run build` | ✅ `tsc --noEmit` + build Vite OK (710 modules) |
 | Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 4 fichiers, 27 tests (dont 3 sur le thème clair/sombre) |
-| Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 23 tests, 0 échec (4 classes unitaires + 1 classe d'intégration : 6 scénarios de workflow dont les demandes RH validées par l'admin) |
+| Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 24 tests, 0 échec (4 classes unitaires + 1 classe d'intégration : 7 scénarios de workflow dont les demandes RH validées par l'admin et l'isolation de plusieurs équipes) |
 | Scénarios de fumée API (PowerShell, sur le jar réel + PostgreSQL 18) | `ems-smoke1.ps1` puis `ems-smoke2.ps1` | ✅ 69 + 72 vérifications, 0 échec |
 | CI GitHub Actions ([premier run](https://github.com/hey-majdouline/employee-management-system/actions/runs/51553467750), 24/12/2026) | `push` sur `main` | ✅ 3/3 jobs verts : backend `mvn verify` sur PostgreSQL 18 (20 tests), frontend `npm ci` + build + 24 tests, build des images Docker backend + frontend |
 
 > Les tests backend (`mvn test` / `mvn verify`) incluent les tests d'intégration `@SpringBootTest` : ils nécessitent un PostgreSQL 18 accessible via `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` (par défaut `jdbc:postgresql://localhost:55432/ems`, base vide ou non — Flyway applique les migrations ; chaque test est annulé par rollback). En CI, un service `postgres:18-alpine` est fourni et `DB_URL` pointe sur `localhost:5432`.
 
-Ce que couvrent les tests backend : `WorkingDayCalculator` (week-end, fériés, semaine configurée), `PasswordPolicy`/`PasswordGenerator`, `JwtService` (claims, expiration, secret, signature), `PdfService` (4 types de PDF + champs optionnels), et `LeaveWorkflowIntegrationTest` (workflow complet avec débit/remboursement du solde, refus 403/409/422, demandes d'un responsable RH routées directement à l'administrateur — approbation avec débit, refus sans débit, périmètre admin limité aux demandes RH, auto-validation interdite — contexte Spring + sécurité + PostgreSQL réels, rollback par test).
+Ce que couvrent les tests backend : `WorkingDayCalculator` (week-end, fériés, semaine configurée), `PasswordPolicy`/`PasswordGenerator`, `JwtService` (claims, expiration, secret, signature), `PdfService` (4 types de PDF + champs optionnels), et `LeaveWorkflowIntegrationTest` (workflow complet avec débit/remboursement du solde, refus 403/409/422, demandes d'un responsable RH routées directement à l'administrateur — approbation avec débit, refus sans débit, périmètre admin limité aux demandes RH, auto-validation interdite — et isolation de plusieurs équipes : chaque manager ne voit que les demandes de son équipe, contexte Spring + sécurité + PostgreSQL réels, rollback par test).
 
 Ce que couvrent les scénarios de fumée : healthcheck, login des 4 rôles, cookie `HttpOnly`/`SameSite=Strict`, rotation du refresh token, RBAC (403), `mustChangePassword` (blocage + changement), dashboard `me`/`team`/`hr`/`global`, workflow de congé complet (manager → RH, débit, remboursement, chevauchement, solde insuffisant, date passée, auto-validation interdite), onboarding employé + compte + premier pointage (check-in/check-out/2e check-in 409), corrections RH + historique, absences (création, modification, RBAC), documents (création, doublon 409, refus, annulation, approbation + PDF téléchargé avec en-tête `%PDF`, certificat réservé aux archivés, RBAC téléchargement), notifications (compteur, lecture individuelle, tout lire), paramètres (mise à jour, restauration, RBAC, clé inconnue), rôles/permissions, utilisateurs (création, doublon, verrouillage après 5 échecs, réinitialisation, désactivation + révocation des sessions, réactivation), logout + refresh refusé, audit, archivage/réactivation d'employé.
 

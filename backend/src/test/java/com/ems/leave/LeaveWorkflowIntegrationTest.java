@@ -1,6 +1,7 @@
 package com.ems.leave;
 
 import com.ems.common.exception.ApiException;
+import com.ems.employee.TeamAccessService;
 import com.ems.employee.entity.Employee;
 import com.ems.employee.repository.EmployeeRepository;
 import com.ems.leave.entity.LeaveBalance;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,6 +57,8 @@ class LeaveWorkflowIntegrationTest {
     private LeaveTypeRepository leaveTypeRepository;
     @Autowired
     private LeaveBalanceRepository leaveBalanceRepository;
+    @Autowired
+    private TeamAccessService teamAccessService;
 
     @AfterEach
     void clearSecurityContext() {
@@ -253,6 +257,54 @@ class LeaveWorkflowIntegrationTest {
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).getStatus().value())
                 .isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("plusieurs managers et leurs équipes : chaque manager ne voit que les demandes de son équipe")
+    void eachManagerOnlySeesOwnTeam() {
+        // Comptes de démonstration des équipes Finance et Commerciale
+        assertThat(userRepository.findByEmailIgnoreCase("manager2@ems.local")).isPresent();
+        assertThat(userRepository.findByEmailIgnoreCase("manager3@ems.local")).isPresent();
+        assertThat(userRepository.findByEmailIgnoreCase("employe9@ems.local")).isPresent();
+        Employee leila = employeeOf("employe@ems.local");
+        Employee sarra = employeeOf("employe3@ems.local");
+        Employee omar = employeeOf("employe5@ems.local");
+        Employee nada = employeeOf("employe6@ems.local");
+
+        // Équipe Finance : Sarra, Omar, Nada — pas les employés IT
+        Employee financeManager = employeeOf("manager2@ems.local");
+        List<Long> financeTeam = teamAccessService.activeTeamIds(financeManager.getId());
+        assertThat(financeTeam).containsExactlyInAnyOrder(sarra.getId(), omar.getId(), nada.getId());
+        assertThat(financeTeam).doesNotContain(leila.getId());
+
+        // Équipe IT : Leila, Youssef, Mehdi — pas Sarra (rattachée à Finance)
+        Employee itManager = employeeOf("manager@ems.local");
+        List<Long> itTeam = teamAccessService.activeTeamIds(itManager.getId());
+        assertThat(itTeam).hasSize(3).doesNotContain(sarra.getId());
+
+        // Équipe Commerciale : 3 employés
+        Employee commercialManager = employeeOf("manager3@ems.local");
+        assertThat(teamAccessService.activeTeamIds(commercialManager.getId())).hasSize(3);
+
+        // Demandes de congé : chaque manager ne voit que les demandes de son équipe
+        LocalDate day = LocalDate.of(2027, 7, 5);
+        LeaveType annual = leaveTypeRepository.findByCode("ANNUAL").orElseThrow();
+        authenticateAs("employe5@ems.local");
+        LeaveDtos.LeaveRequestResponse omarRequest = leaveService.submit(
+                new LeaveDtos.CreateLeaveRequest(annual.getId(), day, day, "Congé Omar"));
+        authenticateAs("employe@ems.local");
+        LeaveDtos.LeaveRequestResponse leilaRequest = leaveService.submit(
+                new LeaveDtos.CreateLeaveRequest(annual.getId(), day, day, "Congé Leila"));
+
+        authenticateAs("manager2@ems.local");
+        List<Long> financeVisible = leaveService.listTeam(LeaveStatus.PENDING_MANAGER, 0, 50).content().stream()
+                .map(LeaveDtos.LeaveRequestResponse::id).toList();
+        assertThat(financeVisible).contains(omarRequest.id()).doesNotContain(leilaRequest.id());
+
+        authenticateAs("manager@ems.local");
+        List<Long> itVisible = leaveService.listTeam(LeaveStatus.PENDING_MANAGER, 0, 50).content().stream()
+                .map(LeaveDtos.LeaveRequestResponse::id).toList();
+        assertThat(itVisible).contains(leilaRequest.id()).doesNotContain(omarRequest.id());
     }
 
     private LeaveBalance balanceOf(Long employeeId, Long leaveTypeId, int year) {
