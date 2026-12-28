@@ -151,7 +151,7 @@ export function RolesPage() {
               textAlign: 'left',
               cursor: 'pointer',
               border: role.id === effectiveId ? '2px solid var(--color-primary-500)' : '1px solid var(--color-border)',
-              background: '#fff',
+              background: 'var(--color-surface)',
               padding: 0,
             }}
             aria-pressed={role.id === effectiveId}
@@ -234,7 +234,7 @@ export function RolesPage() {
                             padding: '8px 10px',
                             borderRadius: 10,
                             border: '1px solid var(--color-border)',
-                            background: checked ? '#f5f7ff' : '#fff',
+                            background: checked ? 'var(--color-selected-bg)' : 'var(--color-surface)',
                             cursor: canManage ? 'pointer' : 'default',
                           }}
                         >

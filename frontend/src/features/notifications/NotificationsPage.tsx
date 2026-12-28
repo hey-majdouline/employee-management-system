@@ -157,7 +157,7 @@ export function NotificationsPage() {
                     style={{
                       boxShadow: 'none',
                       borderLeft: unread ? '4px solid var(--color-primary-500)' : '4px solid transparent',
-                      background: unread ? '#f8faff' : '#fff',
+                      background: unread ? 'var(--color-unread-bg)' : 'var(--color-surface)',
                     }}
                   >
                     <div className="card__body" style={{ padding: 14 }}>

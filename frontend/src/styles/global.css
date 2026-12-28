@@ -2,6 +2,8 @@
    EMS — Design tokens & styles globaux
    ============================================================ */
 :root {
+  color-scheme: light;
+
   --color-primary-50: #eef2ff;
   --color-primary-100: #e0e7ff;
   --color-primary-200: #c7d2fe;
@@ -21,6 +23,10 @@
   --color-text-secondary: #475569;
   --color-text-muted: #64748b;
 
+  --color-link: #4338ca;
+  --color-primary-soft: #e0e7ff;
+  --color-primary-soft-text: #3730a3;
+
   --color-success-bg: #dcfce7;
   --color-success-text: #166534;
   --color-warning-bg: #fef3c7;
@@ -31,6 +37,18 @@
   --color-info-text: #1e40af;
   --color-neutral-bg: #f1f5f9;
   --color-neutral-text: #475569;
+
+  --color-success-border: #bbf7d0;
+  --color-warning-border: #fde68a;
+  --color-danger-border: #fecaca;
+  --color-info-border: #bfdbfe;
+
+  --color-topbar-bg: rgba(255, 255, 255, 0.92);
+  --color-row-hover: #fafbff;
+  --color-unread-bg: #f8faff;
+  --color-selected-bg: #f5f7ff;
+  --color-backdrop: rgba(15, 23, 42, 0.55);
+  --color-focus-ring: rgba(79, 70, 229, 0.15);
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -46,6 +64,64 @@
 
   --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --transition: 160ms ease;
+}
+
+/* ============================================================
+   Mode sombre — surcharges des tokens (choix utilisateur :
+   attribut data-theme="dark" posé sur <html>)
+   ============================================================ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-primary-50: #1e1b4b;
+  --color-primary-100: #312e81;
+  --color-primary-200: #3730a3;
+  --color-primary-500: #818cf8;
+  --color-primary-600: #6366f1;
+  --color-primary-700: #4f46e5;
+  --color-primary-800: #4338ca;
+  --color-primary-900: #e0e7ff;
+
+  --color-bg: #0b1220;
+  --color-surface: #121b2d;
+  --color-surface-alt: #18233a;
+  --color-border: #25324b;
+  --color-border-strong: #354562;
+
+  --color-text: #e6edf7;
+  --color-text-secondary: #b6c2d6;
+  --color-text-muted: #8b9bb4;
+
+  --color-link: #a5b4fc;
+  --color-primary-soft: rgba(99, 102, 241, 0.22);
+  --color-primary-soft-text: #c7d2fe;
+
+  --color-success-bg: #0f2e1d;
+  --color-success-text: #86efac;
+  --color-warning-bg: #3a2a08;
+  --color-warning-text: #fcd34d;
+  --color-danger-bg: #3b1219;
+  --color-danger-text: #fca5a5;
+  --color-info-bg: #11243f;
+  --color-info-text: #93c5fd;
+  --color-neutral-bg: #1c2a42;
+  --color-neutral-text: #cbd5e1;
+
+  --color-success-border: #166534;
+  --color-warning-border: #92400e;
+  --color-danger-border: #7f1d1d;
+  --color-info-border: #1e3a8a;
+
+  --color-topbar-bg: rgba(11, 18, 32, 0.88);
+  --color-row-hover: #1a2740;
+  --color-unread-bg: rgba(99, 102, 241, 0.12);
+  --color-selected-bg: rgba(99, 102, 241, 0.16);
+  --color-backdrop: rgba(2, 6, 23, 0.7);
+  --color-focus-ring: rgba(129, 140, 248, 0.35);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 *,
@@ -87,7 +163,7 @@ h3 { font-size: 1rem; }
 p { margin: 0; }
 
 a {
-  color: var(--color-primary-600);
+  color: var(--color-link);
   text-decoration: none;
 }
 a:hover { text-decoration: underline; }
@@ -198,10 +274,18 @@ button:disabled { cursor: not-allowed; }
 }
 
 .auth-panel {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px 24px;
+}
+
+.auth-panel__theme {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1;
 }
 
 .auth-card {
@@ -349,7 +433,7 @@ button:disabled { cursor: not-allowed; }
   justify-content: space-between;
   gap: 16px;
   padding: 0 28px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--color-topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--color-border);
 }
@@ -644,7 +728,7 @@ button:disabled { cursor: not-allowed; }
 .badge-warning { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .badge-danger { background: var(--color-danger-bg); color: var(--color-danger-text); }
 .badge-info { background: var(--color-info-bg); color: var(--color-info-text); }
-.badge-primary { background: var(--color-primary-100); color: var(--color-primary-700); }
+.badge-primary { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
 
 .alert {
   display: flex;
@@ -656,10 +740,10 @@ button:disabled { cursor: not-allowed; }
   border: 1px solid transparent;
 }
 
-.alert-error { background: var(--color-danger-bg); color: var(--color-danger-text); border-color: #fecaca; }
-.alert-success { background: var(--color-success-bg); color: var(--color-success-text); border-color: #bbf7d0; }
-.alert-info { background: var(--color-info-bg); color: var(--color-info-text); border-color: #bfdbfe; }
-.alert-warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: #fde68a; }
+.alert-error { background: var(--color-danger-bg); color: var(--color-danger-text); border-color: var(--color-danger-border); }
+.alert-success { background: var(--color-success-bg); color: var(--color-success-text); border-color: var(--color-success-border); }
+.alert-info { background: var(--color-info-bg); color: var(--color-info-text); border-color: var(--color-info-border); }
+.alert-warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: var(--color-warning-border); }
 
 /* ============================================================
    Forms
@@ -697,14 +781,18 @@ button:disabled { cursor: not-allowed; }
 .input:focus {
   outline: none;
   border-color: var(--color-primary-500);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
+
+.field input::placeholder,
+.field textarea::placeholder,
+.input::placeholder { color: var(--color-text-muted); opacity: 0.8; }
 
 .field input:disabled,
 .field select:disabled { background: var(--color-neutral-bg); color: var(--color-text-muted); }
 
 .field__hint { font-size: 0.75rem; color: var(--color-text-muted); }
-.field__error { font-size: 0.76rem; color: #dc2626; }
+.field__error { font-size: 0.76rem; color: var(--color-danger-text); }
 
 .form-actions {
   display: flex;
@@ -744,7 +832,7 @@ button:disabled { cursor: not-allowed; }
   vertical-align: middle;
 }
 
-.table tbody tr:hover { background: #fafbff; }
+.table tbody tr:hover { background: var(--color-row-hover); }
 .table tbody tr:last-child td { border-bottom: none; }
 .table .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -801,14 +889,14 @@ button:disabled { cursor: not-allowed; }
 
 .tab.active {
   background: var(--color-surface);
-  color: var(--color-primary-700);
+  color: var(--color-primary-soft-text);
   box-shadow: var(--shadow-sm);
 }
 
 .tab__count {
   font-size: 0.72rem;
-  background: var(--color-primary-100);
-  color: var(--color-primary-700);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-soft-text);
   padding: 1px 7px;
   border-radius: 999px;
 }
@@ -819,7 +907,7 @@ button:disabled { cursor: not-allowed; }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
+  background: var(--color-backdrop);
   backdrop-filter: blur(2px);
   display: grid;
   place-items: center;
@@ -898,13 +986,23 @@ button:disabled { cursor: not-allowed; }
   height: 34px;
   border-radius: 50%;
   border: 3px solid var(--color-primary-100);
-  border-top-color: var(--color-primary-600);
+  border-top-color: var(--color-primary-500);
   animation: spin 0.8s linear infinite;
+}
+
+/* Graphiques Recharts : textes lisibles dans les deux thèmes */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--color-text-muted);
+}
+
+.recharts-pie-label-text {
+  fill: var(--color-text-secondary);
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .full-screen-center {
+  position: relative;
   min-height: 100vh;
   display: grid;
   place-items: center;
@@ -939,7 +1037,7 @@ button:disabled { cursor: not-allowed; }
   align-items: flex-start;
 }
 
-.notification-item.unread { background: #f8faff; }
+.notification-item.unread { background: var(--color-unread-bg); }
 .notification-item:last-child { border-bottom: none; }
 
 .notification-item__dot {
@@ -984,7 +1082,7 @@ button:disabled { cursor: not-allowed; }
 }
 
 .link {
-  color: var(--color-primary-600);
+  color: var(--color-link);
   font-weight: 600;
   text-decoration: none;
 }

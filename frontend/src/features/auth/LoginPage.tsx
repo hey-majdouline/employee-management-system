@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { ThemeToggle } from '../../shared/components/ThemeToggle';
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -69,6 +70,7 @@ export function LoginPage() {
       </section>
 
       <section className="auth-panel">
+        <ThemeToggle className="topbar__icon-btn auth-panel__theme" />
         <div className="auth-card">
           <h2>Connexion</h2>
           <p className="auth-card__subtitle">Accédez à votre espace avec votre e-mail professionnel.</p>

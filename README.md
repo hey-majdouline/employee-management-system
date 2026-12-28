@@ -37,6 +37,7 @@ Application web de gestion des ressources humaines : employés, départements et
 - **Pointage, absences, paramètres** : un pointage par employé et par jour (`OPEN` → `PRESENT`/`INCOMPLETE`), heure de début/fin/tolérance issues des paramètres, calcul retard / départ anticipé / minutes travaillées, clôture de journée planifiée et détection automatique des absences injustifiées, corrections RH justifiées avec journal ancien/nouvelle valeur, absences manuelles (justifiées / injustifiées / congé), paramètres applicatifs modifiables (entreprise, horaires, jours travaillés, devise, fuseau).
 - **Documents administratifs** : 4 types (attestation de travail, de salaire, de présence, certificat de travail), demande avec motif et destinataire, unicité d'une demande en attente par type, validation/refus/annulation, génération PDF OpenPDF (référence `DOC-{TYPE}-{YYYY}-{SEQ}`), stockage fichiers, téléchargement sécurisé (propriétaire ou RH), certificat de travail réservé aux employés archivés.
 - **Notifications** : in-app, badge non lus (polling 30 s), lecture individuelle et globale.
+- **Interface & thème** : design tokens CSS, **mode clair / mode sombre** au choix de l'utilisateur (bouton dans la barre supérieure, menu utilisateur et écran de connexion), préférence mémorisée dans le navigateur (`localStorage`), thème appliqué avant le premier rendu (pas de flash), graphiques Recharts adaptés aux deux thèmes.
 - **Tableaux de bord** : `self` (soldes, pointage du jour, demandes, documents), `team` (manager), `hr`, `global` (admin).
 - **Audit** : journal append-only des actions sensibles (valeurs sensibles masquées récursivement : mots de passe, tokens, salaire), consultation paginée et filtrable.
 
@@ -120,7 +121,7 @@ Le guide détaille les variables, la checklist post-déploiement (session au rec
 | Vérification | Commande | Résultat (23/12/2026) |
 |---|---|---|
 | Compilation + tests frontend | `cd frontend && npm run build` | ✅ `tsc --noEmit` + build Vite OK (710 modules) |
-| Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 3 fichiers, 24 tests |
+| Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 4 fichiers, 27 tests (dont 3 sur le thème clair/sombre) |
 | Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 20 tests, 0 échec (4 classes unitaires + 1 classe d'intégration) |
 | Scénarios de fumée API (PowerShell, sur le jar réel + PostgreSQL 18) | `ems-smoke1.ps1` puis `ems-smoke2.ps1` | ✅ 69 + 72 vérifications, 0 échec |
 | CI GitHub Actions ([premier run](https://github.com/hey-majdouline/employee-management-system/actions/runs/51553467750), 24/12/2026) | `push` sur `main` | ✅ 3/3 jobs verts : backend `mvn verify` sur PostgreSQL 18 (20 tests), frontend `npm ci` + build + 24 tests, build des images Docker backend + frontend |

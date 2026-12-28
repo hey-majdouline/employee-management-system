@@ -838,7 +838,7 @@ export function TeamAttendancePage() {
         subtitle="Consultez les pointages et absences de votre équipe ou de l’ensemble des employés, corrigez les pointages et régularisez les absences."
       />
 
-      <div className="card" style={{ background: '#f8fafc' }}>
+      <div className="card" style={{ background: 'var(--color-surface-alt)' }}>
         <div className="card__body small muted">
           {canAll
             ? 'Vous consultez les pointages de tous les employés. '

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../shared/api/client';
 import { useAuth } from '../shared/auth/AuthContext';
+import { ThemeToggle } from '../shared/components/ThemeToggle';
 import { initials, roleLabel } from '../shared/lib/format';
+import { useTheme } from '../shared/theme/ThemeContext';
 
 interface NavItem {
   to: string;
@@ -104,6 +106,7 @@ function pageTitleFor(pathname: string, sections: NavSection[]): string {
 
 export function AppLayout() {
   const { user, hasPerm, hasAnyPerm, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -220,6 +223,7 @@ export function AppLayout() {
             <div className="topbar__title">{title}</div>
           </div>
           <div className="topbar__right">
+            <ThemeToggle />
             <button
               type="button"
               className="topbar__icon-btn"
@@ -262,6 +266,17 @@ export function AppLayout() {
                   <NavLink to="/change-password" className="menu__item" role="menuitem">
                     🔑 Changer le mot de passe
                   </NavLink>
+                  <button
+                    type="button"
+                    className="menu__item"
+                    role="menuitem"
+                    onClick={() => {
+                      toggleTheme();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    {theme === 'dark' ? '☀️ Mode clair' : '🌙 Mode sombre'}
+                  </button>
                   <button type="button" className="menu__item danger" role="menuitem" onClick={handleLogout}>
                     🚪 Se déconnecter
                   </button>

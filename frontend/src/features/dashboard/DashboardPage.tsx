@@ -51,6 +51,20 @@ const DOC_COLORS: Record<string, string> = {
   CANCELLED: '#94a3b8',
 };
 
+// Infobulles Recharts adaptées au thème clair / sombre (tokens CSS)
+const CHART_TOOLTIP_STYLE = {
+  contentStyle: {
+    background: 'var(--color-surface)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 10,
+    boxShadow: 'var(--shadow-md)',
+    color: 'var(--color-text)',
+  },
+  labelStyle: { color: 'var(--color-text)', fontWeight: 600 },
+  itemStyle: { color: 'var(--color-text-secondary)' },
+};
+const CHART_AXIS_TICK = { fontSize: 12, fill: 'var(--color-text-muted)' };
+
 function accent(color: string): CSSProperties {
   return { '--stat-accent': color } as CSSProperties;
 }
@@ -569,11 +583,11 @@ function HrSection() {
             ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={departmentChart} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} interval={0} angle={-15} textAnchor="end" height={56} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                  <Tooltip />
-                  <Bar dataKey="effectif" name="Effectif" fill="#4f46e5" radius={[6, 6, 0, 0]} maxBarSize={56} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
+                  <XAxis dataKey="name" tick={CHART_AXIS_TICK} interval={0} angle={-15} textAnchor="end" height={56} />
+                  <YAxis allowDecimals={false} tick={CHART_AXIS_TICK} />
+                  <Tooltip {...CHART_TOOLTIP_STYLE} />
+                  <Bar dataKey="effectif" name="Effectif" fill="var(--color-primary-500)" radius={[6, 6, 0, 0]} maxBarSize={56} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -692,7 +706,7 @@ function GlobalSection() {
                     <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip {...CHART_TOOLTIP_STYLE} />
               </PieChart>
             </ResponsiveContainer>
             <div className="row" style={{ justifyContent: 'center', gap: 14 }}>

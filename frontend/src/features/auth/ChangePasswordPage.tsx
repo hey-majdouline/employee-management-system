@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { ThemeToggle } from '../../shared/components/ThemeToggle';
 
 function passwordIssues(password: string): string[] {
   const issues: string[] = [];
@@ -63,6 +64,7 @@ export function ChangePasswordPage() {
 
   return (
     <div className="full-screen-center" style={{ padding: 20 }}>
+      <ThemeToggle className="topbar__icon-btn auth-panel__theme" />
       <div className="auth-card" style={{ maxWidth: 460 }}>
         <div className="row" style={{ marginBottom: 14 }}>
           <span className="avatar" style={{ width: 40, height: 40 }}>
