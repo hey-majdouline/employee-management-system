@@ -280,7 +280,10 @@ public class LeaveService {
             }
         }
 
-        Long managerId = employee.getManagerId();
+        // Les demandes d'un responsable RH sont validées directement par l'administrateur
+        // (sans avis manager et sans auto-validation RH).
+        boolean requesterIsHr = isHrManager(employee);
+        Long managerId = requesterIsHr ? null : employee.getManagerId();
         if (managerId != null) {
             Employee manager = employeeRepository.findById(managerId).orElse(null);
             if (manager == null || manager.getStatus() != EmployeeStatus.ACTIVE || manager.getUserId().equals(cu.id())) {
@@ -307,6 +310,11 @@ public class LeaveService {
             notificationService.notify(managerUserId, "LEAVE_SUBMITTED", "Nouvelle demande de congé",
                     employee.fullName() + " a soumis une demande de " + type.getName() + " du " + request.startDate() + " au " + request.endDate() + ".",
                     "LEAVE_REQUEST", leave.getId());
+        } else if (requesterIsHr) {
+            notifyAdmins("LEAVE_SUBMITTED", "Demande de congé d'un responsable RH à valider",
+                    employee.fullName() + " (responsable RH) a soumis une demande de " + type.getName() + " du "
+                            + request.startDate() + " au " + request.endDate() + ". Elle doit être validée ou refusée par l'administrateur.",
+                    leave.getId());
         } else {
             notifyHr("LEAVE_SUBMITTED", "Demande de congé à valider",
                     employee.fullName() + " a soumis une demande de " + type.getName() + " du " + request.startDate() + " au " + request.endDate() + ".",
@@ -359,11 +367,15 @@ public class LeaveService {
             throw ApiException.conflict("Cette demande n'est pas en attente de validation RH");
         }
         Employee requester = teamAccessService.findEmployee(leave.getEmployeeId());
-        boolean requesterIsHr = userRepository.findById(requester.getUserId()).map(u -> "HR_MANAGER".equals(u.getRole().getCode())).orElse(false);
         if (requester.getUserId().equals(cu.id())) {
             throw ApiException.forbidden("Vous ne pouvez pas valider votre propre demande");
         }
-        if ("ADMIN".equals(cu.roleCode()) && !requesterIsHr) {
+        boolean requesterIsHr = isHrManager(requester);
+        boolean reviewerIsAdmin = "ADMIN".equals(cu.roleCode());
+        if (requesterIsHr && !reviewerIsAdmin) {
+            throw ApiException.forbidden("Les demandes de congé d'un responsable RH sont validées par l'administrateur");
+        }
+        if (!requesterIsHr && reviewerIsAdmin) {
             throw ApiException.forbidden("En tant qu'administrateur, vous ne pouvez valider que les demandes des responsables RH");
         }
         LeaveStatus from = leave.getStatus();
@@ -395,10 +407,11 @@ public class LeaveService {
         addHistory(leave, approved ? LeaveAction.HR_APPROVED : LeaveAction.HR_REJECTED, from, leave.getStatus(), cu.id(), leave.getHrComment());
         auditService.log(approved ? "LEAVE_HR_APPROVED" : "LEAVE_HR_REJECTED", "LeaveRequest", leave.getId(),
                 Map.of("status", from.name()), toAuditMap(leave));
+        String decidedBy = reviewerIsAdmin ? "l'administrateur" : "le service RH";
         notificationService.notify(requester.getUserId(), approved ? "LEAVE_APPROVED" : "LEAVE_REJECTED_BY_HR",
-                approved ? "Demande de congé approuvée" : "Demande de congé refusée par les RH",
+                approved ? "Demande de congé approuvée" : "Demande de congé refusée par " + decidedBy,
                 "Votre demande de congé du " + leave.getStartDate() + " au " + leave.getEndDate() + " a été "
-                        + (approved ? "approuvée" : "refusée") + " par le service RH.",
+                        + (approved ? "approuvée" : "refusée") + " par " + decidedBy + ".",
                 "LEAVE_REQUEST", leave.getId());
         return toDto(leave);
     }
@@ -495,8 +508,18 @@ public class LeaveService {
 
     @Transactional(readOnly = true)
     public PageResponse<LeaveRequestResponse> listAll(LeaveStatus status, Long employeeId, int page, int size) {
+        CurrentUser cu = CurrentUser.get();
+        // Un rôle limité à la validation finale (ex. ADMIN) ne voit que les demandes des responsables RH.
+        List<Long> restrictedEmployeeIds = cu.hasPermission("leave:read:all") ? null : hrManagerEmployeeIds();
         Specification<LeaveRequest> spec = (root, query, cb) -> {
             List<Predicate> p = new ArrayList<>();
+            if (restrictedEmployeeIds != null) {
+                if (restrictedEmployeeIds.isEmpty()) {
+                    p.add(cb.disjunction());
+                } else {
+                    p.add(root.get("employeeId").in(restrictedEmployeeIds));
+                }
+            }
             if (status != null) {
                 p.add(cb.equal(root.get("status"), status));
             }
@@ -535,6 +558,9 @@ public class LeaveService {
         if (employee.getUserId().equals(cu.id())) {
             return;
         }
+        if (cu.hasPermission("leave:review:hr") && isHrManager(employee)) {
+            return;
+        }
         Employee current = employeeRepository.findByUserId(cu.id()).orElse(null);
         if (current != null && (current.getId().equals(leave.getManagerId()) || current.getId().equals(employee.getManagerId()))) {
             return;
@@ -559,8 +585,25 @@ public class LeaveService {
 
     private void notifyHr(String type, String title, String message, Long leaveId) {
         notificationService.notifyRole("HR_MANAGER", type, title, message, "LEAVE_REQUEST", leaveId);
-        // Secours : l'administrateur peut valider les demandes des responsables RH (uniquement)
+    }
+
+    /** Notifie les administrateurs : ce sont eux qui valident les demandes de congé des responsables RH. */
+    private void notifyAdmins(String type, String title, String message, Long leaveId) {
         userRepository.findByRole_Code("ADMIN").forEach(admin -> notificationService.notify(admin.getId(), type, title, message, "LEAVE_REQUEST", leaveId));
+    }
+
+    private boolean isHrManager(Employee employee) {
+        return employee.getUserId() != null && userRepository.findById(employee.getUserId())
+                .map(u -> u.getRole() != null && "HR_MANAGER".equals(u.getRole().getCode())).orElse(false);
+    }
+
+    private List<Long> hrManagerEmployeeIds() {
+        return userRepository.findByRole_Code("HR_MANAGER").stream()
+                .map(User::getId)
+                .map(employeeRepository::findByUserId)
+                .flatMap(java.util.Optional::stream)
+                .map(Employee::getId)
+                .toList();
     }
 
     private Map<String, Object> toAuditMap(LeaveRequest l) {

@@ -55,11 +55,13 @@ function workingDaysPreview(start: string, end: string): number | null {
 function NewLeaveModal({
   open,
   types,
+  isHr,
   onClose,
   onCreated,
 }: {
   open: boolean;
   types: LeaveTypeResponse[];
+  isHr: boolean;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -206,8 +208,9 @@ function NewLeaveModal({
           />
         </div>
         <p className="small muted" style={{ margin: 0 }}>
-          Votre demande sera transmise à votre manager pour avis, puis validée définitivement par le service RH. Le solde
-          est débité uniquement à la validation RH finale.
+          {isHr
+            ? 'En tant que responsable RH, votre demande est transmise directement à l’administrateur pour validation ou refus. Le solde est débité uniquement à l’approbation.'
+            : 'Votre demande sera transmise à votre manager pour avis, puis validée définitivement par le service RH. Le solde est débité uniquement à la validation RH finale.'}
         </p>
       </form>
     </Modal>
@@ -215,7 +218,8 @@ function NewLeaveModal({
 }
 
 export function MyLeavePage() {
-  const { hasPerm } = useAuth();
+  const { hasPerm, user } = useAuth();
+  const isHr = user?.roleCode === 'HR_MANAGER';
   const [year, setYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(0);
@@ -383,7 +387,7 @@ export function MyLeavePage() {
             >
               {STATUS_FILTERS.map((filter) => (
                 <option key={filter.value} value={filter.value}>
-                  {filter.label}
+                  {filter.value === 'PENDING_HR' && isHr ? 'En attente administrateur' : filter.label}
                 </option>
               ))}
             </select>
@@ -428,7 +432,13 @@ export function MyLeavePage() {
                         </td>
                         <td className="num">{fmtNumber(request.workingDays)}</td>
                         <td>
-                          <StatusBadge meta={LEAVE_STATUS[request.status as LeaveStatus]} />
+                          <StatusBadge
+                            meta={
+                              isHr && request.status === 'PENDING_HR'
+                                ? { label: 'En attente administrateur', tone: 'info' }
+                                : LEAVE_STATUS[request.status as LeaveStatus]
+                            }
+                          />
                           {request.status === 'REJECTED_BY_MANAGER' && request.managerComment && (
                             <div className="small muted">{request.managerComment}</div>
                           )}
@@ -482,10 +492,15 @@ export function MyLeavePage() {
       <NewLeaveModal
         open={newOpen}
         types={types}
+        isHr={isHr}
         onClose={() => setNewOpen(false)}
         onCreated={() => {
           setNewOpen(false);
-          setSuccess('Votre demande de congé a été soumise et transmise à votre manager.');
+          setSuccess(
+            isHr
+              ? 'Votre demande de congé a été soumise et transmise à l’administrateur.'
+              : 'Votre demande de congé a été soumise et transmise à votre manager.',
+          );
           setPage(0);
           reloadAll();
         }}

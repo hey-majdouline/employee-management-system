@@ -159,6 +159,102 @@ class LeaveWorkflowIntegrationTest {
                 .isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("demande d'un responsable RH : routée directement à l'administrateur, qui l'approuve")
+    void hrLeaveRequestIsRoutedToAdminAndApproved() {
+        LocalDate day = LocalDate.of(2027, 6, 14);
+        authenticateAs("rh@ems.local");
+        Employee hrEmployee = employeeOf("rh@ems.local");
+        LeaveType annual = leaveTypeRepository.findByCode("ANNUAL").orElseThrow();
+        int year = day.getYear();
+        leaveService.initializeBalances(hrEmployee.getId(), year);
+        BigDecimal usedBefore = balanceOf(hrEmployee.getId(), annual.getId(), year).getUsedDays();
+
+        LeaveDtos.LeaveRequestResponse created = leaveService.submit(
+                new LeaveDtos.CreateLeaveRequest(annual.getId(), day, day, "Congé d'une responsable RH"));
+        assertThat(created.status()).isEqualTo(LeaveStatus.PENDING_HR);
+        assertThat(created.managerId()).isNull();
+        assertThat(created.workingDays()).isEqualByComparingTo("1");
+
+        // Le manager hiérarchique du RH (DG) n'a pas à intervenir.
+        authenticateAs("dg@ems.local");
+        assertThatThrownBy(() -> leaveService.managerDecision(created.id(), new LeaveDtos.DecisionRequest(true, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getStatus().value())
+                .isEqualTo(409);
+
+        // La RH ne peut pas valider sa propre demande.
+        authenticateAs("rh@ems.local");
+        assertThatThrownBy(() -> leaveService.hrDecision(created.id(), new LeaveDtos.DecisionRequest(true, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getStatus().value())
+                .isEqualTo(403);
+
+        // L'administrateur voit la demande, son historique, et peut l'approuver.
+        authenticateAs("admin@ems.local");
+        assertThat(leaveService.listAll(LeaveStatus.PENDING_HR, null, 0, 50).content())
+                .extracting(LeaveDtos.LeaveRequestResponse::id)
+                .contains(created.id());
+        assertThat(leaveService.history(created.id())).isNotEmpty();
+        LeaveDtos.LeaveRequestResponse approved = leaveService.hrDecision(
+                created.id(), new LeaveDtos.DecisionRequest(true, "Validé par l'administrateur"));
+        assertThat(approved.status()).isEqualTo(LeaveStatus.APPROVED);
+        assertThat(approved.hrReviewedBy()).isNotNull();
+        assertThat(balanceOf(hrEmployee.getId(), annual.getId(), year).getUsedDays())
+                .isEqualByComparingTo(usedBefore.add(BigDecimal.ONE));
+    }
+
+    @Test
+    @DisplayName("demande d'un responsable RH : l'administrateur peut la refuser sans débiter le solde")
+    void hrLeaveRequestCanBeRejectedByAdmin() {
+        LocalDate day = LocalDate.of(2027, 6, 21);
+        authenticateAs("rh@ems.local");
+        Employee hrEmployee = employeeOf("rh@ems.local");
+        LeaveType annual = leaveTypeRepository.findByCode("ANNUAL").orElseThrow();
+        int year = day.getYear();
+        leaveService.initializeBalances(hrEmployee.getId(), year);
+        BigDecimal usedBefore = balanceOf(hrEmployee.getId(), annual.getId(), year).getUsedDays();
+
+        LeaveDtos.LeaveRequestResponse created = leaveService.submit(
+                new LeaveDtos.CreateLeaveRequest(annual.getId(), day, day, "Congé refusé"));
+        assertThat(created.status()).isEqualTo(LeaveStatus.PENDING_HR);
+
+        authenticateAs("admin@ems.local");
+        LeaveDtos.LeaveRequestResponse rejected = leaveService.hrDecision(
+                created.id(), new LeaveDtos.DecisionRequest(false, "Période trop chargée"));
+        assertThat(rejected.status()).isEqualTo(LeaveStatus.REJECTED_BY_HR);
+        assertThat(rejected.hrComment()).isEqualTo("Période trop chargée");
+        assertThat(balanceOf(hrEmployee.getId(), annual.getId(), year).getUsedDays())
+                .isEqualByComparingTo(usedBefore);
+    }
+
+    @Test
+    @DisplayName("l'administrateur ne voit et ne valide que les demandes des responsables RH")
+    void adminScopeIsLimitedToHrLeaveRequests() {
+        LocalDate day = LocalDate.of(2027, 6, 28);
+        authenticateAs("employe2@ems.local");
+        LeaveType annual = leaveTypeRepository.findByCode("ANNUAL").orElseThrow();
+        LeaveDtos.LeaveRequestResponse created = leaveService.submit(
+                new LeaveDtos.CreateLeaveRequest(annual.getId(), day, day, "Congé d'un employé"));
+
+        authenticateAs("manager@ems.local");
+        leaveService.managerDecision(created.id(), new LeaveDtos.DecisionRequest(true, "Validé par le manager"));
+        assertThat(leaveService.get(created.id()).status()).isEqualTo(LeaveStatus.PENDING_HR);
+
+        authenticateAs("admin@ems.local");
+        assertThat(leaveService.listAll(LeaveStatus.PENDING_HR, null, 0, 50).content())
+                .extracting(LeaveDtos.LeaveRequestResponse::id)
+                .doesNotContain(created.id());
+        assertThatThrownBy(() -> leaveService.hrDecision(created.id(), new LeaveDtos.DecisionRequest(true, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getStatus().value())
+                .isEqualTo(403);
+        assertThatThrownBy(() -> leaveService.history(created.id()))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getStatus().value())
+                .isEqualTo(403);
+    }
+
     private LeaveBalance balanceOf(Long employeeId, Long leaveTypeId, int year) {
         return leaveBalanceRepository.findByEmployeeIdAndLeaveTypeIdAndYear(employeeId, leaveTypeId, year).orElseThrow();
     }

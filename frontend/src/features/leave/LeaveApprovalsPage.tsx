@@ -15,7 +15,7 @@ import {
   type TabItem,
 } from '../../shared/components/ui';
 import { useApi } from '../../shared/hooks/useApi';
-import { fmtDate, fmtDateTime, fmtNumber, LEAVE_STATUS } from '../../shared/lib/format';
+import { fmtDate, fmtDateTime, fmtNumber, LEAVE_STATUS, type StatusMeta } from '../../shared/lib/format';
 import type {
   BalanceResponse,
   DepartmentResponse,
@@ -41,6 +41,14 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Tous les statuts' },
 ];
 
+// Statut affiché : une demande RH en attente de validation finale est traitée par l'administrateur.
+function requestStatusMeta(request: LeaveRequestResponse, isAdmin: boolean, isOwn: boolean): StatusMeta {
+  if (request.status === 'PENDING_HR' && (isAdmin || isOwn)) {
+    return { label: 'En attente administrateur', tone: 'info' };
+  }
+  return LEAVE_STATUS[request.status];
+}
+
 /* ============================================================
    Dialogue de décision (validation / refus)
    ============================================================ */
@@ -49,12 +57,14 @@ function DecisionDialog({
   target,
   mode,
   level,
+  statusMeta,
   onClose,
   onDone,
 }: {
   target: LeaveRequestResponse | null;
   mode: 'approve' | 'reject';
   level: 'manager' | 'hr';
+  statusMeta: StatusMeta;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -147,7 +157,7 @@ function DecisionDialog({
                 )}
                 <dt>Statut</dt>
                 <dd>
-                  <StatusBadge meta={LEAVE_STATUS[target.status]} />
+                  <StatusBadge meta={statusMeta} />
                 </dd>
               </dl>
             </div>
@@ -181,6 +191,8 @@ function DecisionDialog({
    ============================================================ */
 
 function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
+  const { user } = useAuth();
+  const isAdmin = user?.roleCode === 'ADMIN';
   const defaultStatus = level === 'manager' ? 'PENDING_MANAGER' : 'PENDING_HR';
   const [status, setStatus] = useState(defaultStatus);
   const [page, setPage] = useState(0);
@@ -198,7 +210,11 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
     [level, page, status],
   );
 
+  const isOwnRequest = (request: LeaveRequestResponse) =>
+    user?.employeeId != null && request.employeeId === user.employeeId;
+
   const canDecide = (request: LeaveRequestResponse) => {
+    if (isOwnRequest(request)) return false;
     if (level === 'manager') return request.status === 'PENDING_MANAGER';
     return request.status === 'PENDING_HR';
   };
@@ -211,12 +227,18 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
         <div className="card__header">
           <div>
             <div className="card__title">
-              {level === 'manager' ? 'Demandes de mon équipe' : 'Demandes de congé (validation finale RH)'}
+              {level === 'manager'
+                ? 'Demandes de mon équipe'
+                : isAdmin
+                  ? 'Demandes de congé des responsables RH'
+                  : 'Demandes de congé (validation finale RH)'}
             </div>
             <div className="card__subtitle">
               {level === 'manager'
                 ? 'Donnez votre avis sur les demandes de vos collaborateurs. Une demande validée passe en validation RH.'
-                : 'Approuvez ou refusez les demandes validées par leur manager. L’approbation débite le solde.'}
+                : isAdmin
+                  ? 'Validez ou refusez les demandes de congé des responsables RH. L’approbation débite le solde si le type de congé est décompté.'
+                  : 'Approuvez ou refusez les demandes validées par leur manager. L’approbation débite le solde. Les demandes des responsables RH sont validées par l’administrateur.'}
             </div>
           </div>
           <div className="row">
@@ -234,7 +256,7 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
             >
               {STATUS_FILTERS.map((filter) => (
                 <option key={filter.value} value={filter.value}>
-                  {filter.label}
+                  {filter.value === 'PENDING_HR' && isAdmin ? 'En attente administrateur' : filter.label}
                 </option>
               ))}
             </select>
@@ -285,7 +307,7 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
                       </td>
                       <td className="num">{fmtNumber(request.workingDays)}</td>
                       <td>
-                        <StatusBadge meta={LEAVE_STATUS[request.status]} />
+                        <StatusBadge meta={requestStatusMeta(request, isAdmin, isOwnRequest(request))} />
                       </td>
                       <td style={{ maxWidth: 240 }}>
                         {request.managerComment && (
@@ -320,6 +342,9 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
                               </button>
                             </>
                           )}
+                          {level === 'hr' && !isAdmin && request.status === 'PENDING_HR' && isOwnRequest(request) && (
+                            <span className="small muted">En attente de l’administrateur</span>
+                          )}
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -351,6 +376,11 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
         target={decision?.target ?? null}
         mode={decision?.mode ?? 'approve'}
         level={level}
+        statusMeta={
+          decision
+            ? requestStatusMeta(decision.target, isAdmin, isOwnRequest(decision.target))
+            : LEAVE_STATUS.PENDING_HR
+        }
         onClose={() => setDecision(null)}
         onDone={(message) => {
           setDecision(null);
@@ -953,7 +983,8 @@ function TypesPanel() {
    ============================================================ */
 
 export function LeaveApprovalsPage() {
-  const { hasPerm } = useAuth();
+  const { hasPerm, user } = useAuth();
+  const isAdmin = user?.roleCode === 'ADMIN';
   const canManager = hasPerm('leave:review:manager');
   const canHr = hasPerm('leave:review:hr');
   const canManage = hasPerm('leave:manage');
@@ -961,13 +992,13 @@ export function LeaveApprovalsPage() {
   const tabs = useMemo(() => {
     const items: TabItem<TabId>[] = [];
     if (canManager) items.push({ id: 'manager', label: 'Validation manager' });
-    if (canHr) items.push({ id: 'hr', label: 'Validation RH' });
+    if (canHr) items.push({ id: 'hr', label: isAdmin ? 'Demandes des RH' : 'Validation RH' });
     if (canManage) {
       items.push({ id: 'balances', label: 'Soldes' });
       items.push({ id: 'types', label: 'Types de congés' });
     }
     return items;
-  }, [canManager, canHr, canManage]);
+  }, [canManager, canHr, canManage, isAdmin]);
 
   const [active, setActive] = useState<TabId | null>(null);
   const current: TabId | null = active && tabs.some((tab) => tab.id === active) ? active : (tabs[0]?.id ?? null);
@@ -976,7 +1007,11 @@ export function LeaveApprovalsPage() {
     <div className="stack">
       <PageHeader
         title="Validation des congés"
-        subtitle="Traitez les demandes de congé et paramétrez les types de congés et les soldes."
+        subtitle={
+          isAdmin
+            ? 'Validez ou refusez les demandes de congé des responsables RH.'
+            : 'Traitez les demandes de congé et paramétrez les types de congés et les soldes.'
+        }
       />
       {tabs.length === 0 ? (
         <EmptyState icon="🔒" title="Aucune action de validation disponible">
