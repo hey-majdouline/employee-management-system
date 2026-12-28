@@ -88,7 +88,7 @@ export function LoginPage() {
                 id="login-email"
                 type="email"
                 autoComplete="username"
-                placeholder="prenom.nom@entreprise.tn"
+                placeholder="prenom.nom@entreprise.ma"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoFocus

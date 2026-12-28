@@ -281,7 +281,8 @@ button:disabled { cursor: not-allowed; }
   padding: 40px 24px;
 }
 
-.auth-panel__theme {
+.auth-panel .auth-panel__theme,
+.full-screen-center .auth-panel__theme {
   position: absolute;
   top: 20px;
   right: 20px;
