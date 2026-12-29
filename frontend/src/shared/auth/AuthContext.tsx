@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { api, onSessionExpired, rawApi, refreshSession, tokenStore } from '../api/client';
+import { Icon } from '../components/Icon';
 import type { LoginResponse, MeResponse } from '../../types/api';
 
 interface AuthContextValue {
@@ -180,7 +181,7 @@ export function RequirePermission({
         <div className="card__body">
           <div className="empty-state">
             <div className="empty-state__icon" aria-hidden="true">
-              🔒
+              <Icon name="lock" size={28} strokeWidth={1.5} />
             </div>
             <strong>Accès refusé</strong>
             Vous n’avez pas les droits nécessaires pour consulter cette page.

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon } from '../../shared/components/Icon';
 import {
   Alert,
   Badge,
@@ -104,7 +105,7 @@ export function EmployeeDetailPage() {
             </Link>
             {canManage && (
               <Link to={`/employees/${employee.id}/edit`} className="btn btn-primary">
-                ✎ Modifier
+                <Icon name="edit" size={15} /> Modifier
               </Link>
             )}
             {canManage && !isArchived && (

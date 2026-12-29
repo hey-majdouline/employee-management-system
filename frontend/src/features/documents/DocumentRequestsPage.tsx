@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../shared/api/client';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
+import { Icon } from '../../shared/components/Icon';
 import {
   Alert,
   EmptyState,
@@ -229,7 +230,7 @@ export function DocumentRequestsPage() {
             <ErrorAlert error={state.error} />
           </div>
         ) : !state.data || state.data.content.length === 0 ? (
-          <EmptyState icon="🗂️" title="Aucune demande">
+          <EmptyState icon="folderOpen" title="Aucune demande">
             {status === 'PENDING'
               ? 'Toutes les demandes de documents ont été traitées.'
               : 'Aucune demande ne correspond à ce filtre.'}
@@ -312,7 +313,8 @@ export function DocumentRequestsPage() {
                               disabled={downloadingId === request.document.id}
                               onClick={() => handleDownload(request)}
                             >
-                              {downloadingId === request.document.id ? 'Téléchargement…' : '⬇ PDF'}
+                              {downloadingId !== request.document.id && <Icon name="download" size={14} />}
+                              {downloadingId === request.document.id ? 'Téléchargement…' : 'PDF'}
                             </button>
                           )}
                         </div>

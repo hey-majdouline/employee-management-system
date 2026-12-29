@@ -168,7 +168,7 @@ export function SettingsPage() {
       )}
 
       {settings.length === 0 ? (
-        <EmptyState icon="⚙️" title="Aucun paramètre" />
+        <EmptyState icon="settings" title="Aucun paramètre" />
       ) : (
         <form onSubmit={submit} noValidate className="stack">
           {groups.map((group) => {

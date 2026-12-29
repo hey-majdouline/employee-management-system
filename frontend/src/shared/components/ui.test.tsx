@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { LEAVE_STATUS } from '../lib/format';
-import { Alert, Badge, ErrorAlert, Pagination, StatusBadge, TempPasswordDialog } from './ui';
+import { Alert, Badge, EmptyState, ErrorAlert, Pagination, StatusBadge, TempPasswordDialog } from './ui';
 
 describe('composants UI partagés', () => {
   it('StatusBadge affiche le libellé et la tonalité du statut', () => {
@@ -28,6 +28,12 @@ describe('composants UI partagés', () => {
   it('ErrorAlert ne rend rien pour une erreur nulle', () => {
     const { container } = render(<ErrorAlert error={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('EmptyState affiche une icône SVG et non un emoji', () => {
+    const { container } = render(<EmptyState icon="inbox" title="Aucun élément" />);
+    expect(container.querySelector('svg.icon')).not.toBeNull();
+    expect(container.textContent).toBe('Aucun élément');
   });
 
   it('Pagination calcule la plage affichée et navigue', () => {

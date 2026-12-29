@@ -321,7 +321,7 @@ export function MyLeavePage() {
           ) : balancesState.error ? (
             <ErrorAlert error={balancesState.error} />
           ) : balances.length === 0 ? (
-            <EmptyState icon="🌴" title="Aucun solde pour cette année">
+            <EmptyState icon="calendar" title="Aucun solde pour cette année">
               Vos soldes sont initialisés par le service RH (ou automatiquement lors de la création de votre compte).
             </EmptyState>
           ) : (
@@ -400,7 +400,7 @@ export function MyLeavePage() {
             <ErrorAlert error={requestsState.error} />
           </div>
         ) : !requests || requests.content.length === 0 ? (
-          <EmptyState icon="🗓️" title="Aucune demande de congé">
+          <EmptyState icon="calendar" title="Aucune demande de congé">
             {canSubmit ? 'Cliquez sur « Nouvelle demande » pour soumettre votre premier congé.' : 'Aucune demande à afficher.'}
           </EmptyState>
         ) : (

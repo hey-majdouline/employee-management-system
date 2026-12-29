@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../../shared/api/client';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon } from '../../shared/components/Icon';
 import {
   Alert,
   ConfirmDialog,
@@ -128,7 +129,10 @@ function NewDocumentModal({
           {selected?.description && <span className="field__hint">{selected.description}</span>}
           {selected?.requiresArchivedEmployee && (
             <span className="field__hint">
-              ⚠️ Ce document n’est délivré qu’aux employés archivés (fin de contrat). Votre demande sera refusée si vous êtes
+              <span className="inline-icon">
+                <Icon name="alertTriangle" size={14} />
+              </span>
+              Ce document n’est délivré qu’aux employés archivés (fin de contrat). Votre demande sera refusée si vous êtes
               toujours actif.
             </span>
           )}
@@ -277,7 +281,7 @@ export function MyDocumentsPage() {
             <ErrorAlert error={requestsState.error} />
           </div>
         ) : !requests || requests.content.length === 0 ? (
-          <EmptyState icon="📄" title="Aucune demande de document">
+          <EmptyState icon="fileText" title="Aucune demande de document">
             {canRequest
               ? 'Cliquez sur « Nouvelle demande » pour demander une attestation de travail, de salaire ou de présence.'
               : 'Aucune demande à afficher.'}
@@ -342,7 +346,8 @@ export function MyDocumentsPage() {
                               disabled={downloadingId === request.document.id}
                               onClick={() => handleDownload(request)}
                             >
-                              {downloadingId === request.document.id ? 'Téléchargement…' : '⬇ Télécharger'}
+                              {downloadingId !== request.document.id && <Icon name="download" size={14} />}
+                              {downloadingId === request.document.id ? 'Téléchargement…' : 'Télécharger'}
                             </button>
                           )}
                           {request.status === 'PENDING' && canCancel && (

@@ -152,7 +152,7 @@ export function AuditPage() {
             <ErrorAlert error={state.error} />
           </div>
         ) : !data || data.content.length === 0 ? (
-          <EmptyState icon="📜" title="Aucun événement d’audit">
+          <EmptyState icon="scroll" title="Aucun événement d’audit">
             Aucune entrée ne correspond à ces critères.
           </EmptyState>
         ) : (

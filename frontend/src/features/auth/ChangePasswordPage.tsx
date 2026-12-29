@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon } from '../../shared/components/Icon';
 import { ThemeToggle } from '../../shared/components/ThemeToggle';
 
 function passwordIssues(password: string): string[] {
@@ -67,8 +68,8 @@ export function ChangePasswordPage() {
       <ThemeToggle className="topbar__icon-btn auth-panel__theme" />
       <div className="auth-card" style={{ maxWidth: 460 }}>
         <div className="row" style={{ marginBottom: 14 }}>
-          <span className="avatar" style={{ width: 40, height: 40 }}>
-            🔑
+          <span className="avatar avatar--lg" aria-hidden="true">
+            <Icon name="key" size={18} />
           </span>
           <div>
             <h2 style={{ fontSize: '1.25rem' }}>Changer mon mot de passe</h2>
@@ -78,7 +79,7 @@ export function ChangePasswordPage() {
 
         {user.mustChangePassword && (
           <div className="alert alert-warning" style={{ marginBottom: 16 }}>
-            <span aria-hidden="true">⚠️</span>
+            <Icon name="alertTriangle" size={18} className="alert__icon" />
             <div>
               Votre mot de passe est temporaire. Pour des raisons de sécurité, vous devez le remplacer avant d’accéder à
               l’application.
@@ -89,7 +90,7 @@ export function ChangePasswordPage() {
         <form onSubmit={handleSubmit} noValidate className="stack" style={{ gap: 14 }}>
           {error && (
             <div className="alert alert-error" role="alert">
-              <span aria-hidden="true">⛔</span>
+              <Icon name="alertCircle" size={18} className="alert__icon" />
               <div>{error.message}</div>
             </div>
           )}

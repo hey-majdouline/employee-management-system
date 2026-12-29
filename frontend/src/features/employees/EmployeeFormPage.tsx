@@ -173,7 +173,7 @@ export function EmployeeFormPage() {
 
   if (!canManage) {
     return (
-      <EmptyState icon="🔒" title="Accès refusé">
+      <EmptyState icon="lock" title="Accès refusé">
         La gestion des employés nécessite la permission <span className="mono">employee:manage</span>.
       </EmptyState>
     );

@@ -138,7 +138,7 @@ export function EmployeesPage() {
               <ErrorAlert error={teamState.error} />
             </div>
           ) : teamMembers.length === 0 ? (
-            <EmptyState icon="👥" title="Aucun membre dans votre équipe">
+            <EmptyState icon="users" title="Aucun membre dans votre équipe">
               Les employés dont vous êtes le manager apparaîtront ici.
             </EmptyState>
           ) : (
@@ -270,7 +270,7 @@ export function EmployeesPage() {
             <ErrorAlert error={listState.error} />
           </div>
         ) : !data || data.content.length === 0 ? (
-          <EmptyState icon="👥" title="Aucun employé trouvé">
+          <EmptyState icon="users" title="Aucun employé trouvé">
             Modifiez les critères de recherche ou créez un nouvel employé.
           </EmptyState>
         ) : (

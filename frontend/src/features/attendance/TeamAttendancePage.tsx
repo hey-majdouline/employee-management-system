@@ -245,7 +245,7 @@ function CorrectionsDialog({
           ) : error ? (
             <ErrorAlert error={error} />
           ) : items.length === 0 ? (
-            <EmptyState icon="🛠️" title="Aucune correction">
+            <EmptyState icon="clipboardCheck" title="Aucune correction">
               Ce pointage n’a jamais été corrigé.
             </EmptyState>
           ) : (
@@ -369,7 +369,7 @@ function AttendanceTab({ canCorrect }: { canCorrect: boolean }) {
             <ErrorAlert error={state.error} />
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyState icon="🕒" title="Aucun pointage trouvé">
+          <EmptyState icon="clock" title="Aucun pointage trouvé">
             Aucun enregistrement ne correspond à ces critères sur la période sélectionnée.
           </EmptyState>
         ) : (
@@ -736,7 +736,7 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
             <ErrorAlert error={state.error} />
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyState icon="✅" title="Aucune absence enregistrée">
+          <EmptyState icon="calendarCheck" title="Aucune absence enregistrée">
             Aucune absence sur cette période pour ces critères.
           </EmptyState>
         ) : (
@@ -824,7 +824,7 @@ export function TeamAttendancePage() {
     return (
       <div className="stack">
         <PageHeader title="Suivi des présences" />
-        <EmptyState icon="🔒" title="Accès refusé">
+        <EmptyState icon="lock" title="Accès refusé">
           Vous n’avez pas les droits nécessaires pour consulter les pointages ou les absences.
         </EmptyState>
       </div>

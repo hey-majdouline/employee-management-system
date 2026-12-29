@@ -213,7 +213,7 @@ export function RolesPage() {
               <ErrorAlert error={permsState.error} />
             </div>
           ) : grouped.length === 0 ? (
-            <EmptyState icon="🛡️" title="Aucune permission" />
+            <EmptyState icon="shield" title="Aucune permission" />
           ) : (
             <div className="card__body stack">
               {grouped.map((group) => (
@@ -263,7 +263,7 @@ export function RolesPage() {
           )}
         </div>
       ) : (
-        <EmptyState icon="🛡️" title="Aucun rôle" />
+        <EmptyState icon="shield" title="Aucun rôle" />
       )}
     </div>
   );

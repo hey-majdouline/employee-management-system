@@ -2,7 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon, type IconName } from '../../shared/components/Icon';
 import { ThemeToggle } from '../../shared/components/ThemeToggle';
+
+const HERO_FEATURES: { icon: IconName; label: string }[] = [
+  { icon: 'users', label: 'Gestion des employés, départements et postes' },
+  { icon: 'calendarCheck', label: 'Workflow de congés : validation manager puis RH' },
+  { icon: 'clock', label: 'Pointage, retards et absences justifiées' },
+  { icon: 'fileText', label: 'Attestations administratives générées en PDF' },
+  { icon: 'dashboard', label: 'Tableaux de bord par rôle et journal d’audit' },
+];
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -39,31 +48,26 @@ export function LoginPage() {
   return (
     <div className="auth-shell">
       <section className="auth-hero">
+        <div className="auth-hero__backdrop" aria-hidden="true" />
         <div className="auth-hero__brand">
           <span className="auth-hero__logo">EMS</span>
           <span>Employee Management System</span>
         </div>
-        <div>
+        <div className="auth-hero__content">
+          <p className="auth-hero__eyebrow">Espace RH · Maroc</p>
           <h1>La gestion RH, simple et centralisée.</h1>
           <p>
             Employés, congés, pointage, absences et documents administratifs : un espace unique pour toute l’entreprise.
           </p>
           <ul className="auth-hero__features">
-            <li>
-              <span aria-hidden="true">✓</span> Gestion des employés, départements et postes
-            </li>
-            <li>
-              <span aria-hidden="true">✓</span> Workflow de congés : validation manager puis RH
-            </li>
-            <li>
-              <span aria-hidden="true">✓</span> Pointage, retards et absences justifiées
-            </li>
-            <li>
-              <span aria-hidden="true">✓</span> Attestations administratives générées en PDF
-            </li>
-            <li>
-              <span aria-hidden="true">✓</span> Tableaux de bord par rôle et journal d’audit
-            </li>
+            {HERO_FEATURES.map((feature) => (
+              <li key={feature.label}>
+                <span className="auth-hero__feature-icon" aria-hidden="true">
+                  <Icon name={feature.icon} size={16} />
+                </span>
+                {feature.label}
+              </li>
+            ))}
           </ul>
         </div>
         <div className="auth-hero__footer">© {new Date().getFullYear()} EMS · Projet de gestion des employés</div>
@@ -78,7 +82,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} noValidate className="stack" style={{ gap: 14 }}>
             {error && (
               <div className="alert alert-error" role="alert">
-                <span aria-hidden="true">⛔</span>
+                <Icon name="alertCircle" size={18} className="alert__icon" />
                 <div>{error.message}</div>
               </div>
             )}
@@ -116,7 +120,7 @@ export function LoginPage() {
                   aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                   title={showPassword ? 'Masquer' : 'Afficher'}
                 >
-                  {showPassword ? '🙈' : '👁️'}
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
                 </button>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { api } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon } from '../../shared/components/Icon';
 import {
   Alert,
   Badge,
@@ -128,12 +129,14 @@ export function MyAttendancePage() {
           <div className="row">
             {canCheck && !todayRecord && (
               <button type="button" className="btn btn-primary" onClick={doCheckIn} disabled={action.busy}>
-                {action.busy ? 'Traitement…' : '🕗 Pointer mon arrivée'}
+                <Icon name="clock" size={16} />
+                {action.busy ? 'Traitement…' : 'Pointer mon arrivée'}
               </button>
             )}
             {canCheck && todayRecord && todayRecord.status === 'OPEN' && (
               <button type="button" className="btn btn-primary" onClick={doCheckOut} disabled={action.busy}>
-                {action.busy ? 'Traitement…' : '🕔 Pointer mon départ'}
+                <Icon name="clock" size={16} />
+                {action.busy ? 'Traitement…' : 'Pointer mon départ'}
               </button>
             )}
             {todayRecord && todayRecord.status !== 'OPEN' && (
@@ -187,7 +190,7 @@ export function MyAttendancePage() {
             <ErrorAlert error={recordsState.error} />
           </div>
         ) : records.length === 0 ? (
-          <EmptyState icon="🕒" title="Aucun pointage sur la période">
+          <EmptyState icon="clock" title="Aucun pointage sur la période">
             Modifiez la période ou pointez votre arrivée pour commencer.
           </EmptyState>
         ) : (
@@ -264,7 +267,7 @@ export function MyAttendancePage() {
             <ErrorAlert error={absencesState.error} />
           </div>
         ) : absences.length === 0 ? (
-          <EmptyState icon="✅" title="Aucune absence enregistrée sur la période" />
+          <EmptyState icon="calendarCheck" title="Aucune absence enregistrée sur la période" />
         ) : (
           <div className="table-wrap">
             <table className="table">

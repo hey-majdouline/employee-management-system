@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../shared/api/client';
 import { useAuth } from '../shared/auth/AuthContext';
+import { Icon, type IconName } from '../shared/components/Icon';
 import { ThemeToggle } from '../shared/components/ThemeToggle';
 import { initials, roleLabel } from '../shared/lib/format';
 import { useTheme } from '../shared/theme/ThemeContext';
@@ -9,7 +10,7 @@ import { useTheme } from '../shared/theme/ThemeContext';
 interface NavItem {
   to: string;
   label: string;
-  icon: string;
+  icon: IconName;
   perms?: string[];
   end?: boolean;
 }
@@ -33,12 +34,12 @@ function buildNavigation(hasPerm: (perm: string) => boolean, hasAnyPerm: (perms:
   sections.push({
     title: 'Mon espace',
     items: [
-      { to: '/dashboard', label: 'Tableau de bord', icon: '📊' },
-      { to: '/profile', label: 'Mon profil', icon: '👤', perms: ['employee:read:self'] },
-      { to: '/leave', label: 'Mes congés', icon: '🌴', perms: ['leave:read:self'], end: true },
-      { to: '/attendance', label: 'Mon pointage', icon: '🕒', perms: ['attendance:read:self'], end: true },
-      { to: '/documents', label: 'Mes documents', icon: '📄', perms: ['document:read:self'], end: true },
-      { to: '/notifications', label: 'Notifications', icon: '🔔' },
+      { to: '/dashboard', label: 'Tableau de bord', icon: 'dashboard' },
+      { to: '/profile', label: 'Mon profil', icon: 'user', perms: ['employee:read:self'] },
+      { to: '/leave', label: 'Mes congés', icon: 'calendar', perms: ['leave:read:self'], end: true },
+      { to: '/attendance', label: 'Mon pointage', icon: 'clock', perms: ['attendance:read:self'], end: true },
+      { to: '/documents', label: 'Mes documents', icon: 'fileText', perms: ['document:read:self'], end: true },
+      { to: '/notifications', label: 'Notifications', icon: 'bell' },
     ],
   });
 
@@ -47,28 +48,28 @@ function buildNavigation(hasPerm: (perm: string) => boolean, hasAnyPerm: (perms:
     encadrement.push({
       to: '/employees',
       label: hasPerm('employee:read:all') ? 'Employés' : 'Mon équipe',
-      icon: '👥',
+      icon: 'users',
     });
   }
   if (hasAnyPerm(['leave:review:manager', 'leave:review:hr', 'leave:manage', 'leave:read:all'])) {
     encadrement.push({
       to: '/leave/approvals',
       label: 'Validation des congés',
-      icon: '🌴',
+      icon: 'calendarCheck',
     });
   }
   if (hasAnyPerm(['attendance:read:team', 'attendance:read:all', 'attendance:correct', 'absence:manage'])) {
     encadrement.push({
       to: '/attendance/team',
       label: 'Suivi des présences',
-      icon: '🗓️',
+      icon: 'calendar',
     });
   }
   if (hasAnyPerm(['document:read:all', 'document:process'])) {
     encadrement.push({
       to: '/documents/requests',
       label: 'Demandes de documents',
-      icon: '🗂️',
+      icon: 'folderOpen',
     });
   }
   if (encadrement.length > 0) {
@@ -78,15 +79,15 @@ function buildNavigation(hasPerm: (perm: string) => boolean, hasAnyPerm: (perms:
   if (hasPerm('organization:read')) {
     sections.push({
       title: 'Organisation',
-      items: [{ to: '/organization', label: 'Départements & postes', icon: '🏢' }],
+      items: [{ to: '/organization', label: 'Départements & postes', icon: 'building' }],
     });
   }
 
   const admin: NavItem[] = [];
-  if (hasPerm('user:read')) admin.push({ to: '/admin/users', label: 'Utilisateurs', icon: '🧑‍💼' });
-  if (hasPerm('role:read')) admin.push({ to: '/admin/roles', label: 'Rôles & permissions', icon: '🛡️' });
-  if (hasPerm('setting:manage')) admin.push({ to: '/admin/settings', label: 'Paramètres', icon: '⚙️' });
-  if (hasPerm('audit:read')) admin.push({ to: '/admin/audit', label: 'Journal d’audit', icon: '📜' });
+  if (hasPerm('user:read')) admin.push({ to: '/admin/users', label: 'Utilisateurs', icon: 'users' });
+  if (hasPerm('role:read')) admin.push({ to: '/admin/roles', label: 'Rôles & permissions', icon: 'shield' });
+  if (hasPerm('setting:manage')) admin.push({ to: '/admin/settings', label: 'Paramètres', icon: 'settings' });
+  if (hasPerm('audit:read')) admin.push({ to: '/admin/audit', label: 'Journal d’audit', icon: 'scroll' });
   if (admin.length > 0) {
     sections.push({ title: 'Administration', items: admin });
   }
@@ -183,7 +184,7 @@ export function AppLayout() {
           <div className="sidebar__logo">EMS</div>
           <div>
             <div>Employee Manager</div>
-            <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#7c8db5' }}>Gestion RH</div>
+            <div className="sidebar__brand-sub">Gestion RH</div>
           </div>
         </div>
         <nav className="sidebar__nav">
@@ -198,7 +199,7 @@ export function AppLayout() {
                   className={({ isActive }) => `sidebar__link${isActive ? ' active' : ''}`}
                 >
                   <span className="sidebar__icon" aria-hidden="true">
-                    {item.icon}
+                    <Icon name={item.icon} size={18} />
                   </span>
                   <span>{item.label}</span>
                 </NavLink>
@@ -218,7 +219,7 @@ export function AppLayout() {
               aria-label="Ouvrir le menu"
               onClick={() => setSidebarOpen((open) => !open)}
             >
-              ☰
+              <Icon name="menu" size={19} />
             </button>
             <div className="topbar__title">{title}</div>
           </div>
@@ -231,7 +232,7 @@ export function AppLayout() {
               title="Notifications"
               onClick={() => navigate('/notifications')}
             >
-              🔔
+              <Icon name="bell" size={18} />
               {unread > 0 && <span className="topbar__badge">{unread > 99 ? '99+' : unread}</span>}
             </button>
             <div className="menu" ref={menuRef}>
@@ -248,9 +249,7 @@ export function AppLayout() {
                   <span className="topbar__user-name">{displayName}</span>
                   <span className="topbar__user-role">{roleLabel(user?.roleCode)}</span>
                 </span>
-                <span aria-hidden="true" className="muted">
-                  ▾
-                </span>
+                <Icon name="chevronDown" size={15} className="muted" />
               </button>
               {menuOpen && (
                 <div className="menu__list" role="menu">
@@ -260,11 +259,11 @@ export function AppLayout() {
                   </div>
                   {hasPerm('employee:read:self') && (
                     <NavLink to="/profile" className="menu__item" role="menuitem">
-                      👤 Mon profil
+                      <Icon name="user" size={16} /> Mon profil
                     </NavLink>
                   )}
                   <NavLink to="/change-password" className="menu__item" role="menuitem">
-                    🔑 Changer le mot de passe
+                    <Icon name="key" size={16} /> Changer le mot de passe
                   </NavLink>
                   <button
                     type="button"
@@ -275,10 +274,11 @@ export function AppLayout() {
                       setMenuOpen(false);
                     }}
                   >
-                    {theme === 'dark' ? '☀️ Mode clair' : '🌙 Mode sombre'}
+                    <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+                    {theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
                   </button>
                   <button type="button" className="menu__item danger" role="menuitem" onClick={handleLogout}>
-                    🚪 Se déconnecter
+                    <Icon name="logout" size={16} /> Se déconnecter
                   </button>
                 </div>
               )}

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bar,
@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { api } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon, type IconName } from '../../shared/components/Icon';
 import { Alert, EmptyState, ErrorAlert, LoadingBlock, PageHeader, StatusBadge } from '../../shared/components/ui';
 import { useAction, useApi } from '../../shared/hooks/useApi';
 import {
@@ -35,19 +36,30 @@ import type {
   TeamDashboard,
 } from '../../types/api';
 
-const CHART_COLORS = ['#4f46e5', '#0ea5e9', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#14b8a6', '#64748b'];
+// Palette de données alignée sur les tokens CSS (teal profond + neutres, tons sémantiques sobres).
+const C = {
+  primary: '#0f766e',
+  info: '#0369a1',
+  success: '#15803d',
+  warning: '#b45309',
+  danger: '#b91c1c',
+  teal: '#0e7490',
+  neutral: '#64748b',
+} as const;
+
+const CHART_COLORS = [C.primary, C.info, C.warning, C.success, C.danger, C.neutral, C.teal, '#7c2d12'];
 const LEAVE_COLORS: Record<string, string> = {
-  PENDING_MANAGER: '#f59e0b',
-  PENDING_HR: '#3b82f6',
-  APPROVED: '#22c55e',
-  REJECTED_BY_MANAGER: '#f87171',
-  REJECTED_BY_HR: '#ef4444',
+  PENDING_MANAGER: C.warning,
+  PENDING_HR: C.info,
+  APPROVED: C.success,
+  REJECTED_BY_MANAGER: '#c2410c',
+  REJECTED_BY_HR: C.danger,
   CANCELLED: '#94a3b8',
 };
 const DOC_COLORS: Record<string, string> = {
-  PENDING: '#f59e0b',
-  APPROVED: '#22c55e',
-  REJECTED: '#ef4444',
+  PENDING: C.warning,
+  APPROVED: C.success,
+  REJECTED: C.danger,
   CANCELLED: '#94a3b8',
 };
 
@@ -69,21 +81,62 @@ function accent(color: string): CSSProperties {
   return { '--stat-accent': color } as CSSProperties;
 }
 
+/** Compteur animé pour les KPI numériques (désactivé si prefers-reduced-motion). */
+function useCountUp(target: number, duration = 550): number {
+  const [value, setValue] = useState(0);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // Onglet masqué / mouvement réduit : on affiche directement la valeur finale (jamais bloquée à 0).
+    if (reduceMotion || document.hidden) {
+      fromRef.current = target;
+      setValue(target);
+      return;
+    }
+    const from = fromRef.current;
+    const delta = target - from;
+    if (delta === 0) {
+      setValue(target);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - (1 - progress) * (1 - progress);
+      setValue(from + delta * eased);
+      if (progress < 1) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        fromRef.current = target;
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, duration]);
+
+  return value;
+}
+
 function StatCard({ label, value, hint, color }: { label: string; value: string | number; hint?: string; color?: string }) {
+  const numericValue = typeof value === 'number' ? value : null;
+  const animated = useCountUp(numericValue ?? 0);
+  const shown = numericValue === null ? value : Math.round(animated).toLocaleString('fr-FR');
   return (
     <div className="stat-card" style={accent(color ?? 'var(--color-primary-500)')}>
       <div className="stat-card__label">{label}</div>
-      <div className="stat-card__value">{value}</div>
+      <div className="stat-card__value">{shown}</div>
       {hint && <div className="stat-card__hint">{hint}</div>}
     </div>
   );
 }
 
-function SectionTitle({ icon, title, subtitle }: { icon: string; title: string; subtitle?: string }) {
+function SectionTitle({ icon, title, subtitle }: { icon: IconName; title: string; subtitle?: string }) {
   return (
-    <div className="row" style={{ marginTop: 8 }}>
-      <span style={{ fontSize: '1.2rem' }} aria-hidden="true">
-        {icon}
+    <div className="section-title">
+      <span className="section-title__icon" aria-hidden="true">
+        <Icon name={icon} size={18} />
       </span>
       <div>
         <h2>{title}</h2>
@@ -126,13 +179,13 @@ function SelfSection() {
 
   return (
     <section className="stack">
-      <SectionTitle icon="🏠" title="Mon espace" subtitle="Votre activité personnelle en un coup d’œil" />
+      <SectionTitle icon="home" title="Mon espace" subtitle="Votre activité personnelle en un coup d’œil" />
 
       <div className="grid grid-4">
-        <StatCard label="Congés en attente" value={data.pendingLeaveRequests} hint="Demandes en cours de validation" color="#f59e0b" />
-        <StatCard label="Congés approuvés (année)" value={data.approvedLeaveRequestsThisYear} hint="Sur l’année civile en cours" color="#22c55e" />
-        <StatCard label="Jours présents (mois)" value={data.attendanceThisMonth.presentDays} hint={`${data.attendanceThisMonth.lateDays} jour(s) avec retard`} color="#4f46e5" />
-        <StatCard label="Temps travaillé (mois)" value={fmtDuration(Number(data.attendanceThisMonth.workedMinutes))} hint="Cumul des pointages du mois" color="#0ea5e9" />
+        <StatCard label="Congés en attente" value={data.pendingLeaveRequests} hint="Demandes en cours de validation" color={C.warning} />
+        <StatCard label="Congés approuvés (année)" value={data.approvedLeaveRequestsThisYear} hint="Sur l’année civile en cours" color={C.success} />
+        <StatCard label="Jours présents (mois)" value={data.attendanceThisMonth.presentDays} hint={`${data.attendanceThisMonth.lateDays} jour(s) avec retard`} color={C.primary} />
+        <StatCard label="Temps travaillé (mois)" value={fmtDuration(Number(data.attendanceThisMonth.workedMinutes))} hint="Cumul des pointages du mois" color={C.info} />
       </div>
 
       <div className="grid grid-2">
@@ -161,7 +214,8 @@ function SelfSection() {
                 <div className="row">
                   {today.status === 'OPEN' && canCheck && (
                     <button type="button" className="btn btn-primary" onClick={checkOut} disabled={busy}>
-                      {busy ? 'Traitement…' : '🕔 Pointer le départ'}
+                      <Icon name="clock" size={16} />
+                      {busy ? 'Traitement…' : 'Pointer le départ'}
                     </button>
                   )}
                   {today.status !== 'OPEN' && <span className="small muted">Journée clôturée. Vous pouvez consulter votre historique dans « Mon pointage ».</span>}
@@ -176,7 +230,8 @@ function SelfSection() {
                 <div className="row">
                   {canCheck ? (
                     <button type="button" className="btn btn-primary" onClick={checkIn} disabled={busy}>
-                      {busy ? 'Traitement…' : '🕗 Pointer mon arrivée'}
+                      <Icon name="clock" size={16} />
+                      {busy ? 'Traitement…' : 'Pointer mon arrivée'}
                     </button>
                   ) : (
                     <span className="small muted">Le pointage n’est pas activé pour votre compte.</span>
@@ -202,7 +257,7 @@ function SelfSection() {
           </div>
           <div className="card__body stack-sm">
             {data.leaveBalances.length === 0 && (
-              <EmptyState icon="🌴" title="Aucun solde initialisé">
+              <EmptyState icon="calendar" title="Aucun solde initialisé">
                 Vos soldes apparaîtront ici dès qu’ils seront ouverts par le service RH.
               </EmptyState>
             )}
@@ -245,7 +300,7 @@ function SelfSection() {
           </Link>
         </div>
         {data.upcomingLeaves.length === 0 ? (
-          <EmptyState icon="🗓️" title="Aucun congé à venir">
+          <EmptyState icon="calendar" title="Aucun congé à venir">
             Soumettez une demande depuis la page « Mes congés ».
           </EmptyState>
         ) : (
@@ -307,13 +362,13 @@ function TeamSection() {
 
   return (
     <section className="stack">
-      <SectionTitle icon="👥" title="Mon équipe" subtitle="Effectif, présences du jour et demandes à traiter" />
+      <SectionTitle icon="users" title="Mon équipe" subtitle="Effectif, présences du jour et demandes à traiter" />
 
       <div className="grid grid-4">
-        <StatCard label="Effectif de l’équipe" value={data.headcount} hint="Employés actifs rattachés" color="#4f46e5" />
-        <StatCard label="Congés à valider" value={data.pendingManagerApprovals} hint="En attente de votre avis" color="#f59e0b" />
-        <StatCard label="Présents aujourd’hui" value={a.present + a.open} hint={`${a.open} en poste · ${a.present} journée terminée`} color="#22c55e" />
-        <StatCard label="Absents aujourd’hui" value={a.absent} hint={`${a.onLeave} en congé approuvé`} color="#ef4444" />
+        <StatCard label="Effectif de l’équipe" value={data.headcount} hint="Employés actifs rattachés" color={C.primary} />
+        <StatCard label="Congés à valider" value={data.pendingManagerApprovals} hint="En attente de votre avis" color={C.warning} />
+        <StatCard label="Présents aujourd’hui" value={a.present + a.open} hint={`${a.open} en poste · ${a.present} journée terminée`} color={C.success} />
+        <StatCard label="Absents aujourd’hui" value={a.absent} hint={`${a.onLeave} en congé approuvé`} color={C.danger} />
       </div>
 
       <div className="row">
@@ -337,23 +392,23 @@ function TeamSection() {
         </div>
         <div className="card__body">
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12 }}>
-            <div className="stat-card" style={accent('#22c55e')}>
+            <div className="stat-card" style={accent(C.success)}>
               <div className="stat-card__label">Présents</div>
               <div className="stat-card__value">{a.present}</div>
             </div>
-            <div className="stat-card" style={accent('#3b82f6')}>
+            <div className="stat-card" style={accent(C.info)}>
               <div className="stat-card__label">En poste</div>
               <div className="stat-card__value">{a.open}</div>
             </div>
-            <div className="stat-card" style={accent('#f59e0b')}>
+            <div className="stat-card" style={accent(C.warning)}>
               <div className="stat-card__label">Incomplets</div>
               <div className="stat-card__value">{a.incomplete}</div>
             </div>
-            <div className="stat-card" style={accent('#8b5cf6')}>
+            <div className="stat-card" style={accent(C.teal)}>
               <div className="stat-card__label">En congé</div>
               <div className="stat-card__value">{a.onLeave}</div>
             </div>
-            <div className="stat-card" style={accent('#ef4444')}>
+            <div className="stat-card" style={accent(C.danger)}>
               <div className="stat-card__label">Absents</div>
               <div className="stat-card__value">{a.absent}</div>
             </div>
@@ -367,7 +422,7 @@ function TeamSection() {
             <div className="card__title">Membres de l’équipe</div>
           </div>
           {data.members.length === 0 ? (
-            <EmptyState icon="👥" title="Aucun membre dans votre équipe">
+            <EmptyState icon="users" title="Aucun membre dans votre équipe">
               Les employés dont vous êtes le manager apparaîtront ici.
             </EmptyState>
           ) : (
@@ -425,7 +480,7 @@ function TeamSection() {
             <div className="card__title">Congés à venir ou en cours</div>
           </div>
           {data.upcomingLeaves.length === 0 ? (
-            <EmptyState icon="🗓️" title="Aucun congé planifié">
+            <EmptyState icon="calendar" title="Aucun congé planifié">
               Les demandes de votre équipe apparaîtront ici.
             </EmptyState>
           ) : (
@@ -511,13 +566,13 @@ function HrSection() {
 
   return (
     <section className="stack">
-      <SectionTitle icon="🏢" title="Pilotage RH" subtitle="Effectifs, congés, documents et absences" />
+      <SectionTitle icon="building" title="Pilotage RH" subtitle="Effectifs, congés, documents et absences" />
 
       <div className="grid grid-4">
-        <StatCard label="Employés actifs" value={data.totalActiveEmployees} hint={`${data.totalArchivedEmployees} archivé(s)`} color="#4f46e5" />
-        <StatCard label="Congés à valider (RH)" value={data.pendingHrApprovals} hint="Validation finale en attente" color="#f59e0b" />
-        <StatCard label="Documents en attente" value={data.pendingDocuments} hint="Demandes à traiter" color="#0ea5e9" />
-        <StatCard label="Absences injustifiées (mois)" value={data.unjustifiedAbsencesThisMonth} hint="Sur le mois en cours" color="#ef4444" />
+        <StatCard label="Employés actifs" value={data.totalActiveEmployees} hint={`${data.totalArchivedEmployees} archivé(s)`} color={C.primary} />
+        <StatCard label="Congés à valider (RH)" value={data.pendingHrApprovals} hint="Validation finale en attente" color={C.warning} />
+        <StatCard label="Documents en attente" value={data.pendingDocuments} hint="Demandes à traiter" color={C.info} />
+        <StatCard label="Absences injustifiées (mois)" value={data.unjustifiedAbsencesThisMonth} hint="Sur le mois en cours" color={C.danger} />
       </div>
 
       <div className="row">
@@ -545,23 +600,23 @@ function HrSection() {
         </div>
         <div className="card__body">
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-            <div className="stat-card" style={accent('#22c55e')}>
+            <div className="stat-card" style={accent(C.success)}>
               <div className="stat-card__label">Présents</div>
               <div className="stat-card__value">{a.present}</div>
             </div>
-            <div className="stat-card" style={accent('#3b82f6')}>
+            <div className="stat-card" style={accent(C.info)}>
               <div className="stat-card__label">En poste</div>
               <div className="stat-card__value">{a.open}</div>
             </div>
-            <div className="stat-card" style={accent('#f59e0b')}>
+            <div className="stat-card" style={accent(C.warning)}>
               <div className="stat-card__label">Incomplets</div>
               <div className="stat-card__value">{a.incomplete}</div>
             </div>
-            <div className="stat-card" style={accent('#8b5cf6')}>
+            <div className="stat-card" style={accent(C.teal)}>
               <div className="stat-card__label">En congé</div>
               <div className="stat-card__value">{a.onLeave}</div>
             </div>
-            <div className="stat-card" style={accent('#ef4444')}>
+            <div className="stat-card" style={accent(C.danger)}>
               <div className="stat-card__label">Absents</div>
               <div className="stat-card__value">{a.absent}</div>
             </div>
@@ -579,7 +634,7 @@ function HrSection() {
           </div>
           <div className="card__body">
             {departmentChart.length === 0 ? (
-              <EmptyState icon="📊" title="Aucun département" />
+              <EmptyState icon="building" title="Aucun département" />
             ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={departmentChart} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
@@ -629,7 +684,7 @@ function HrSection() {
           </button>
         </div>
         {data.onLeaveToday.length === 0 ? (
-          <EmptyState icon="✅" title="Aucun employé en congé aujourd’hui" />
+          <EmptyState icon="calendarCheck" title="Aucun employé en congé aujourd’hui" />
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -677,18 +732,18 @@ function GlobalSection() {
   const attendanceRows = data.attendanceToday.map((row) => ({
     label: row.status === 'PRESENT' ? 'Présents' : row.status === 'OPEN' ? 'En poste' : 'Incomplets',
     count: Number(row.count),
-    color: row.status === 'PRESENT' ? '#22c55e' : row.status === 'OPEN' ? '#3b82f6' : '#f59e0b',
+    color: row.status === 'PRESENT' ? C.success : row.status === 'OPEN' ? C.info : C.warning,
   }));
 
   return (
     <section className="stack">
-      <SectionTitle icon="🌐" title="Vue globale" subtitle="Activité de la plateforme et indicateurs clés" />
+      <SectionTitle icon="globe" title="Vue globale" subtitle="Activité de la plateforme et indicateurs clés" />
 
       <div className="grid grid-4">
-        <StatCard label="Comptes utilisateurs" value={data.totalUsers} color="#4f46e5" />
-        <StatCard label="Employés actifs" value={data.totalActiveEmployees} color="#22c55e" />
-        <StatCard label="Départements / Postes" value={`${data.totalDepartments} / ${data.totalPositions}`} color="#0ea5e9" />
-        <StatCard label="Événements d’audit" value={fmtNumber(data.auditEventsTotal, 0)} hint={`${data.absencesThisMonth} absence(s) ce mois-ci`} color="#a855f7" />
+        <StatCard label="Comptes utilisateurs" value={data.totalUsers} color={C.primary} />
+        <StatCard label="Employés actifs" value={data.totalActiveEmployees} color={C.success} />
+        <StatCard label="Départements / Postes" value={`${data.totalDepartments} / ${data.totalPositions}`} color={C.info} />
+        <StatCard label="Événements d’audit" value={fmtNumber(data.auditEventsTotal, 0)} hint={`${data.absencesThisMonth} absence(s) ce mois-ci`} color={C.neutral} />
       </div>
 
       <div className="grid grid-2">
@@ -781,11 +836,11 @@ export function DashboardPage() {
   return (
     <div className="stack">
       <PageHeader
-        title={`Bonjour${user ? `, ${user.email.split('@')[0]}` : ''} 👋`}
+        title={`Bonjour${user ? `, ${user.email.split('@')[0]}` : ''}`}
         subtitle={`${fmtWeekdayDate(todayIso())} · ${user?.roleName ?? ''}`}
       />
       {!hasAny && (
-        <EmptyState icon="📊" title="Aucun tableau de bord disponible">
+        <EmptyState icon="dashboard" title="Aucun tableau de bord disponible">
           Votre rôle ne dispose d’aucune permission de tableau de bord.
         </EmptyState>
       )}

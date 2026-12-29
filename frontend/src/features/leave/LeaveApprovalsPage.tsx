@@ -270,7 +270,7 @@ function RequestsPanel({ level }: { level: 'manager' | 'hr' }) {
             <ErrorAlert error={state.error} />
           </div>
         ) : !state.data || state.data.content.length === 0 ? (
-          <EmptyState icon="✅" title="Aucune demande à traiter">
+          <EmptyState icon="clipboardCheck" title="Aucune demande à traiter">
             {status === defaultStatus
               ? 'Toutes les demandes de cette catégorie ont été traitées.'
               : 'Aucune demande ne correspond à ce filtre.'}
@@ -626,7 +626,7 @@ function BalancesPanel() {
             <ErrorAlert error={state.error} />
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyState icon="⚖️" title="Aucun solde trouvé">
+          <EmptyState icon="calendar" title="Aucun solde trouvé">
             Modifiez les filtres ou vérifiez que des employés actifs existent pour cette année.
           </EmptyState>
         ) : (
@@ -917,7 +917,7 @@ function TypesPanel() {
             <ErrorAlert error={state.error} />
           </div>
         ) : (state.data ?? []).length === 0 ? (
-          <EmptyState icon="🌴" title="Aucun type de congé" />
+          <EmptyState icon="calendar" title="Aucun type de congé" />
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -1014,7 +1014,7 @@ export function LeaveApprovalsPage() {
         }
       />
       {tabs.length === 0 ? (
-        <EmptyState icon="🔒" title="Aucune action de validation disponible">
+        <EmptyState icon="lock" title="Aucune action de validation disponible">
           Votre rôle ne dispose d’aucune permission de validation ou de gestion des congés.
         </EmptyState>
       ) : (

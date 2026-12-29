@@ -10,6 +10,7 @@ import {
   PageHeader,
   Pagination,
 } from '../../shared/components/ui';
+import { Icon, type IconName } from '../../shared/components/Icon';
 import { useApi } from '../../shared/hooks/useApi';
 import { useLayout } from '../../layout/AppLayout';
 import { fmtDateTime } from '../../shared/lib/format';
@@ -17,21 +18,21 @@ import type { NotificationResponse, PageResponse } from '../../types/api';
 
 const PAGE_SIZE = 15;
 
-const NOTIFICATION_ICONS: Record<string, string> = {
-  LEAVE_SUBMITTED: '🌴',
-  LEAVE_MANAGER_APPROVED: '✅',
-  LEAVE_REJECTED_BY_MANAGER: '⛔',
-  LEAVE_APPROVED: '✅',
-  LEAVE_REJECTED_BY_HR: '⛔',
-  LEAVE_CANCELLED: '↩️',
-  DOCUMENT_REQUESTED: '📄',
-  DOCUMENT_APPROVED: '📄',
-  DOCUMENT_REJECTED: '⛔',
-  ABSENCE_RECORDED: '🗓️',
+const NOTIFICATION_ICONS: Record<string, IconName> = {
+  LEAVE_SUBMITTED: 'calendar',
+  LEAVE_MANAGER_APPROVED: 'checkCircle',
+  LEAVE_REJECTED_BY_MANAGER: 'xCircle',
+  LEAVE_APPROVED: 'checkCircle',
+  LEAVE_REJECTED_BY_HR: 'xCircle',
+  LEAVE_CANCELLED: 'rotateCcw',
+  DOCUMENT_REQUESTED: 'fileText',
+  DOCUMENT_APPROVED: 'fileText',
+  DOCUMENT_REJECTED: 'xCircle',
+  ABSENCE_RECORDED: 'calendarX',
 };
 
-function iconFor(type: string): string {
-  return NOTIFICATION_ICONS[type] ?? '🔔';
+function iconFor(type: string): IconName {
+  return NOTIFICATION_ICONS[type] ?? 'bell';
 }
 
 export function NotificationsPage() {
@@ -115,7 +116,8 @@ export function NotificationsPage() {
             onClick={markAllRead}
             disabled={markingAll || !data || data.content.every((n) => n.readAt)}
           >
-            {markingAll ? 'Traitement…' : '✓ Tout marquer comme lu'}
+            {!markingAll && <Icon name="check" size={16} />}
+            {markingAll ? 'Traitement…' : 'Tout marquer comme lu'}
           </button>
         }
       />
@@ -141,7 +143,7 @@ export function NotificationsPage() {
             <ErrorAlert error={state.error} />
           </div>
         ) : !data || data.content.length === 0 ? (
-          <EmptyState icon="🔔" title="Aucune notification">
+          <EmptyState icon="bell" title="Aucune notification">
             Vous serez notifié ici des décisions prises sur vos demandes et des actions à traiter.
           </EmptyState>
         ) : (
@@ -162,8 +164,8 @@ export function NotificationsPage() {
                   >
                     <div className="card__body" style={{ padding: 14 }}>
                       <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
-                        <span style={{ fontSize: '1.35rem', lineHeight: 1.2 }} aria-hidden="true">
-                          {iconFor(notification.type)}
+                        <span className="notification-item__icon" aria-hidden="true">
+                          <Icon name={iconFor(notification.type)} size={18} />
                         </span>
                         <div className="grow">
                           <div className="row-between" style={{ gap: 10, alignItems: 'flex-start' }}>

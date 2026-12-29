@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ApiErrorInfo } from '../api/apiError';
 import type { StatusMeta } from '../lib/format';
+import { Icon, type IconName } from './Icon';
 
 /* --------------------------------- Chargement ------------------------------- */
 
@@ -26,10 +27,11 @@ export function Alert({
   tone?: 'info' | 'success' | 'warning' | 'error';
   children: ReactNode;
 }) {
-  const icon = tone === 'error' ? '⛔' : tone === 'success' ? '✅' : tone === 'warning' ? '⚠️' : 'ℹ️';
+  const icon: IconName =
+    tone === 'error' ? 'alertCircle' : tone === 'success' ? 'checkCircle' : tone === 'warning' ? 'alertTriangle' : 'info';
   return (
     <div className={`alert alert-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
-      <span aria-hidden="true">{icon}</span>
+      <Icon name={icon} size={18} className="alert__icon" />
       <div className="grow">{children}</div>
     </div>
   );
@@ -41,11 +43,11 @@ export function ErrorAlert({ error }: { error: ApiErrorInfo | string | null | un
   return <Alert tone="error">{message}</Alert>;
 }
 
-export function EmptyState({ icon = '📭', title, children }: { icon?: string; title: string; children?: ReactNode }) {
+export function EmptyState({ icon = 'inbox', title, children }: { icon?: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">
       <div className="empty-state__icon" aria-hidden="true">
-        {icon}
+        <Icon name={icon} size={28} strokeWidth={1.5} />
       </div>
       <strong>{title}</strong>
       {children}
@@ -176,7 +178,7 @@ export function Modal({
         <div className="modal__header">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
-            ✕
+            <Icon name="x" size={18} />
           </button>
         </div>
         <div className="modal__body">{children}</div>
@@ -333,7 +335,8 @@ export function TempPasswordDialog({
         </div>
         <div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={copy}>
-            {copied ? '✅ Copié' : '📋 Copier le mot de passe'}
+            <Icon name={copied ? 'check' : 'copy'} size={15} />
+            {copied ? 'Copié' : 'Copier le mot de passe'}
           </button>
         </div>
       </div>

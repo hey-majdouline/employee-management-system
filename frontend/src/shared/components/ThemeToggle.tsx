@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useTheme } from '../theme/ThemeContext';
 
 interface ThemeToggleProps {
@@ -12,7 +13,7 @@ export function ThemeToggle({ className = 'topbar__icon-btn' }: ThemeToggleProps
 
   return (
     <button type="button" className={className} onClick={toggleTheme} aria-label={label} title={label}>
-      <span aria-hidden="true">{isDark ? '☀️' : '🌙'}</span>
+      <Icon name={isDark ? 'sun' : 'moon'} size={18} />
     </button>
   );
 }

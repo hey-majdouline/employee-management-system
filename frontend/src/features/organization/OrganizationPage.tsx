@@ -312,7 +312,7 @@ function DepartmentsTab({ canManage, onFlash }: { canManage: boolean; onFlash: (
           <ErrorAlert error={state.error} />
         </div>
       ) : !state.data || state.data.length === 0 ? (
-        <EmptyState icon="🏢" title="Aucun département">
+        <EmptyState icon="building" title="Aucun département">
           Créez le premier département pour structurer l’organisation.
         </EmptyState>
       ) : (
@@ -395,7 +395,7 @@ function PositionsTab({ canManage, onFlash }: { canManage: boolean; onFlash: (me
           <ErrorAlert error={state.error} />
         </div>
       ) : !state.data || state.data.length === 0 ? (
-        <EmptyState icon="💼" title="Aucun poste">
+        <EmptyState icon="briefcase" title="Aucun poste">
           Créez les intitulés de poste utilisés dans l’entreprise.
         </EmptyState>
       ) : (
@@ -587,7 +587,7 @@ function HolidaysTab({ canManage, onFlash }: { canManage: boolean; onFlash: (mes
             <ErrorAlert error={state.error} />
           </div>
         ) : !state.data || state.data.length === 0 ? (
-          <EmptyState icon="📅" title="Aucun jour férié sur cette période">
+          <EmptyState icon="calendar" title="Aucun jour férié sur cette période">
             Ajoutez les jours fériés légaux et internes de l’entreprise.
           </EmptyState>
         ) : (

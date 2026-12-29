@@ -144,7 +144,7 @@ Le guide détaille les variables, la checklist post-déploiement (session au rec
 | Vérification | Commande | Résultat (23/12/2026) |
 |---|---|---|
 | Compilation + tests frontend | `cd frontend && npm run build` | ✅ `tsc --noEmit` + build Vite OK (710 modules) |
-| Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 4 fichiers, 27 tests (dont 3 sur le thème clair/sombre) |
+| Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 4 fichiers, 28 tests (dont 3 sur le thème clair/sombre et 1 sur les icônes SVG) |
 | Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 30 tests, 0 échec (4 classes unitaires + 2 classes d'intégration : 7 scénarios de workflow de congé dont demandes RH validées par l'admin et isolation des équipes, + 6 scénarios de gestion d'organigramme R1–R5) |
 | Scénarios de fumée API (PowerShell, sur le jar réel + PostgreSQL 18) | `ems-smoke1.ps1` puis `ems-smoke2.ps1` | ✅ 69 + 72 vérifications, 0 échec |
 | CI GitHub Actions ([premier run](https://github.com/hey-majdouline/employee-management-system/actions/runs/51553467750), 24/12/2026) | `push` sur `main` | ✅ 3/3 jobs verts : backend `mvn verify` sur PostgreSQL 18 (20 tests), frontend `npm ci` + build + 24 tests, build des images Docker backend + frontend |

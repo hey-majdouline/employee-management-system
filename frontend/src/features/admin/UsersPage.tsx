@@ -344,7 +344,7 @@ export function UsersPage() {
             <ErrorAlert error={state.error} />
           </div>
         ) : !data || data.content.length === 0 ? (
-          <EmptyState icon="🧑‍💼" title="Aucun utilisateur trouvé">
+          <EmptyState icon="users" title="Aucun utilisateur trouvé">
             Modifiez les critères de recherche ou créez un nouveau compte.
           </EmptyState>
         ) : (
