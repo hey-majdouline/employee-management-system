@@ -935,7 +935,25 @@ button:disabled { cursor: not-allowed; }
 
 .table tbody tr:hover { background: var(--color-row-hover); }
 .table tbody tr:last-child td { border-bottom: none; }
-.table .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* La cellule garde son rôle de table-cell (pas de display:flex sur th/td),
+   sinon l'en-tête sort du calcul de largeur des colonnes et se décale. */
+.table .actions {
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}
+
+.table td.actions > .row {
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.table td.actions > .btn + .btn {
+  margin-left: 6px;
+}
+
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .pagination {
