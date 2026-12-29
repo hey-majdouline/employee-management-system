@@ -27,6 +27,8 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
 
     long countByManagerIdAndStatus(Long managerId, LeaveStatus status);
 
+    List<LeaveRequest> findByEmployeeIdAndManagerIdAndStatus(Long employeeId, Long managerId, LeaveStatus status);
+
     List<LeaveRequest> findByEmployeeIdInAndStatusInAndStartDateLessThanEqualAndEndDateGreaterThanEqual(
             Collection<Long> employeeIds, Collection<LeaveStatus> statuses, LocalDate endDate, LocalDate startDate);
 }

@@ -3,6 +3,11 @@ package com.ems.user;
 import com.ems.audit.AuditService;
 import com.ems.common.PageResponse;
 import com.ems.common.exception.ApiException;
+import com.ems.employee.TeamAccessService;
+import com.ems.employee.entity.Employee;
+import com.ems.employee.repository.EmployeeRepository;
+import com.ems.leave.entity.LeaveStatus;
+import com.ems.leave.repository.LeaveRequestRepository;
 import com.ems.security.CurrentUser;
 import com.ems.security.PasswordGenerator;
 import com.ems.security.RefreshTokenService;
@@ -38,14 +43,42 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
+    private final EmployeeRepository employeeRepository;
+    private final TeamAccessService teamAccessService;
+    private final LeaveRequestRepository leaveRequestRepository;
 
     public UserService(UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder,
-                       RefreshTokenService refreshTokenService, AuditService auditService) {
+                       RefreshTokenService refreshTokenService, AuditService auditService,
+                       EmployeeRepository employeeRepository, TeamAccessService teamAccessService,
+                       LeaveRequestRepository leaveRequestRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
+        this.employeeRepository = employeeRepository;
+        this.teamAccessService = teamAccessService;
+        this.leaveRequestRepository = leaveRequestRepository;
+    }
+
+    /**
+     * Un manager qui encadre encore une équipe active (ou qui a des demandes de congé en attente
+     * de sa décision) ne peut ni perdre son rôle MANAGER ni être désactivé.
+     */
+    private void guardManagerWithTeam(User user, String action) {
+        Employee employee = employeeRepository.findByUserId(user.getId()).orElse(null);
+        if (employee == null) {
+            return;
+        }
+        List<Long> team = teamAccessService.activeTeamIds(employee.getId());
+        if (!team.isEmpty()) {
+            throw ApiException.conflict(action + " : " + team.size()
+                    + " membre(s) actif(s) sont rattachés à son équipe. Réaffectez-les d'abord.");
+        }
+        long pending = leaveRequestRepository.countByManagerIdAndStatus(employee.getId(), LeaveStatus.PENDING_MANAGER);
+        if (pending > 0) {
+            throw ApiException.conflict(action + " : " + pending + " demande(s) de congé attendent encore sa validation.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -111,6 +144,9 @@ public class UserService {
             if (user.getId().equals(CurrentUser.get().id())) {
                 throw ApiException.badRequest("Vous ne pouvez pas modifier votre propre rôle");
             }
+            if (!"MANAGER".equals(newRole.getCode())) {
+                guardManagerWithTeam(user, "Impossible de changer le rôle de ce manager");
+            }
             user.setRole(newRole);
         }
         userRepository.save(user);
@@ -130,6 +166,7 @@ public class UserService {
             if ("ADMIN".equals(user.getRole().getCode()) && userRepository.countByRole_Code("ADMIN") <= 1) {
                 throw ApiException.conflict("Impossible de désactiver le dernier administrateur");
             }
+            guardManagerWithTeam(user, "Impossible de désactiver ce manager");
         }
         boolean old = user.isEnabled();
         user.setEnabled(enabled);

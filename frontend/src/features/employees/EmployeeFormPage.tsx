@@ -17,7 +17,6 @@ import type {
   CreatedEmployeeResponse,
   DepartmentResponse,
   EmployeeResponse,
-  PageResponse,
   PositionResponse,
 } from '../../types/api';
 
@@ -116,11 +115,9 @@ export function EmployeeFormPage() {
     () => api.get<PositionResponse[]>('/positions').then((r) => r.data),
     [],
   );
-  const managersState = useApi<PageResponse<EmployeeResponse>>(
-    () =>
-      api
-        .get<PageResponse<EmployeeResponse>>('/employees', { params: { status: 'ACTIVE', page: 0, size: 100 } })
-        .then((r) => r.data),
+  // Seuls les employés actifs dont le compte a le rôle MANAGER sont proposés comme manager.
+  const managersState = useApi<EmployeeResponse[]>(
+    () => api.get<EmployeeResponse[]>('/employees/managers').then((r) => r.data),
     [],
   );
 
@@ -166,7 +163,7 @@ export function EmployeeFormPage() {
   }, [editing, employeeId]);
 
   const managers = useMemo(
-    () => (managersState.data?.content ?? []).filter((m) => m.id !== employeeId),
+    () => (managersState.data ?? []).filter((m) => m.id !== employeeId),
     [managersState.data, employeeId],
   );
 

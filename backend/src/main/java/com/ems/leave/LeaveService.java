@@ -476,6 +476,55 @@ public class LeaveService {
         return toDto(leave);
     }
 
+    /** Nombre de demandes de congé qui attendent encore la décision de ce manager. */
+    @Transactional(readOnly = true)
+    public long countPendingManagerApprovals(Long managerId) {
+        return leaveRequestRepository.countByManagerIdAndStatus(managerId, LeaveStatus.PENDING_MANAGER);
+    }
+
+    /**
+     * Lorsqu'un employé change de manager, ses demandes encore en attente de validation manager
+     * sont réaffectées au nouveau manager (ou routées vers le service RH s'il n'a plus de manager),
+     * avec une ligne d'historique REASSIGNED pour garder la traçabilité.
+     */
+    @Transactional
+    public int reassignPendingRequestsOnManagerChange(Employee employee, Long oldManagerId, Long newManagerId, Long actorUserId) {
+        if (oldManagerId == null || oldManagerId.equals(newManagerId)) {
+            return 0;
+        }
+        List<LeaveRequest> pending = leaveRequestRepository.findByEmployeeIdAndManagerIdAndStatus(
+                employee.getId(), oldManagerId, LeaveStatus.PENDING_MANAGER);
+        if (pending.isEmpty()) {
+            return 0;
+        }
+        Employee newManager = newManagerId == null ? null : employeeRepository.findById(newManagerId).orElse(null);
+        for (LeaveRequest leave : pending) {
+            LeaveStatus from = leave.getStatus();
+            if (newManager == null) {
+                leave.setManagerId(null);
+                leave.setStatus(LeaveStatus.PENDING_HR);
+                leaveRequestRepository.save(leave);
+                addHistory(leave, LeaveAction.REASSIGNED, from, LeaveStatus.PENDING_HR, actorUserId,
+                        "Demande réacheminée vers le service RH (changement de manager)");
+                notifyHr("LEAVE_SUBMITTED", "Demande de congé à valider",
+                        employee.fullName() + " a une demande de congé du " + leave.getStartDate() + " au " + leave.getEndDate()
+                                + " réacheminée vers le service RH (changement de manager).", leave.getId());
+            } else {
+                leave.setManagerId(newManager.getId());
+                leaveRequestRepository.save(leave);
+                addHistory(leave, LeaveAction.REASSIGNED, from, from, actorUserId,
+                        "Demande réaffectée au nouveau manager : " + newManager.fullName());
+                notificationService.notify(newManager.getUserId(), "LEAVE_SUBMITTED", "Nouvelle demande de congé",
+                        employee.fullName() + " a une demande de congé du " + leave.getStartDate() + " au " + leave.getEndDate()
+                                + " réaffectée à votre équipe (changement de manager).", "LEAVE_REQUEST", leave.getId());
+            }
+            auditService.log("LEAVE_REASSIGNED", "LeaveRequest", leave.getId(),
+                    Map.of("managerId", String.valueOf(oldManagerId)),
+                    Map.of("managerId", String.valueOf(leave.getManagerId()), "status", leave.getStatus().name()));
+        }
+        return pending.size();
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<LeaveRequestResponse> listMine(LeaveStatus status, int page, int size) {
         Employee employee = teamAccessService.requireCurrentEmployee();

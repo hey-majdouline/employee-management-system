@@ -61,6 +61,12 @@ public class EmployeeController {
         return employeeService.team();
     }
 
+    @GetMapping("/managers")
+    @PreAuthorize("hasAnyAuthority('PERM_employee:manage', 'PERM_employee:read:all')")
+    public List<EmployeeResponse> managers() {
+        return employeeService.managers();
+    }
+
     @GetMapping("/{id}")
     public EmployeeResponse get(@PathVariable Long id) {
         return employeeService.get(id);

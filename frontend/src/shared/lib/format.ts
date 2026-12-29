@@ -174,6 +174,7 @@ export const LEAVE_ACTION_LABELS: Record<string, string> = {
   HR_APPROVED: 'Approuvée par les RH',
   HR_REJECTED: 'Refusée par les RH',
   CANCELLED: 'Annulée',
+  REASSIGNED: 'Réaffectée (changement de manager)',
 };
 
 export const DOCUMENT_STATUS_ORDER: DocumentStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];

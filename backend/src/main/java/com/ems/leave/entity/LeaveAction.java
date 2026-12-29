@@ -6,5 +6,6 @@ public enum LeaveAction {
     MANAGER_REJECTED,
     HR_APPROVED,
     HR_REJECTED,
-    CANCELLED
+    CANCELLED,
+    REASSIGNED
 }

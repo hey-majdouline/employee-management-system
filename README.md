@@ -103,6 +103,14 @@ Chaque rôle a son propre espace (menus et données filtrés par permissions et 
 
 La DG (Nadia Khelifi) et la responsable RH (Amina Ben Salah) chapeautent les trois équipes.
 
+**Règles de gestion des équipes (garanties côté backend, testées par `TeamManagementIntegrationTest`) :**
+
+- **R1 — Manager = rôle `MANAGER`** : un employé ne peut être choisi comme manager que si son compte a le rôle `MANAGER` et qu'il est actif (un simple employé ou un RH ne peut pas encadrer une équipe).
+- **R2 — Organigramme sans cycle** : impossible de créer une relation circulaire (A manager de B et B manager de A) ou d'être son propre manager.
+- **R3 — Manager avec équipe protégé** : impossible d'archiver un manager qui a encore des membres actifs dans son équipe ou des demandes de congé en attente de sa validation ; impossible aussi de lui retirer son rôle `MANAGER` ou de désactiver son compte via Administration → Utilisateurs tant que son équipe n'est pas réaffectée.
+- **R4 — Changement de manager** : les demandes de congé en `PENDING_MANAGER` de l'employé sont automatiquement **réaffectées au nouveau manager** (notification + ligne d'historique `REASSIGNED`), ou **routées vers le service RH** (`PENDING_HR`) s'il n'a plus de manager.
+- **R5 — Formulaire employé** : le champ « Manager » ne propose que les employés actifs ayant le rôle `MANAGER` (`GET /api/v1/employees/managers`), avec le libellé « Nom Prénom — Poste ».
+
 ## Dépôt GitHub
 
 Le projet est publié sur **<https://github.com/hey-majdouline/employee-management-system>** (branche `main`, commit initial `1a1447b`, 180 fichiers, CI verte).
@@ -137,13 +145,13 @@ Le guide détaille les variables, la checklist post-déploiement (session au rec
 |---|---|---|
 | Compilation + tests frontend | `cd frontend && npm run build` | ✅ `tsc --noEmit` + build Vite OK (710 modules) |
 | Tests frontend (Vitest) | `cd frontend && npm test` | ✅ 4 fichiers, 27 tests (dont 3 sur le thème clair/sombre) |
-| Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 24 tests, 0 échec (4 classes unitaires + 1 classe d'intégration : 7 scénarios de workflow dont les demandes RH validées par l'admin et l'isolation de plusieurs équipes) |
+| Tests backend (JUnit 5 + Mockito + intégration PostgreSQL) | `cd backend && mvn test` | ✅ 30 tests, 0 échec (4 classes unitaires + 2 classes d'intégration : 7 scénarios de workflow de congé dont demandes RH validées par l'admin et isolation des équipes, + 6 scénarios de gestion d'organigramme R1–R5) |
 | Scénarios de fumée API (PowerShell, sur le jar réel + PostgreSQL 18) | `ems-smoke1.ps1` puis `ems-smoke2.ps1` | ✅ 69 + 72 vérifications, 0 échec |
 | CI GitHub Actions ([premier run](https://github.com/hey-majdouline/employee-management-system/actions/runs/51553467750), 24/12/2026) | `push` sur `main` | ✅ 3/3 jobs verts : backend `mvn verify` sur PostgreSQL 18 (20 tests), frontend `npm ci` + build + 24 tests, build des images Docker backend + frontend |
 
 > Les tests backend (`mvn test` / `mvn verify`) incluent les tests d'intégration `@SpringBootTest` : ils nécessitent un PostgreSQL 18 accessible via `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` (par défaut `jdbc:postgresql://localhost:55432/ems`, base vide ou non — Flyway applique les migrations ; chaque test est annulé par rollback). En CI, un service `postgres:18-alpine` est fourni et `DB_URL` pointe sur `localhost:5432`.
 
-Ce que couvrent les tests backend : `WorkingDayCalculator` (week-end, fériés, semaine configurée), `PasswordPolicy`/`PasswordGenerator`, `JwtService` (claims, expiration, secret, signature), `PdfService` (4 types de PDF + champs optionnels), et `LeaveWorkflowIntegrationTest` (workflow complet avec débit/remboursement du solde, refus 403/409/422, demandes d'un responsable RH routées directement à l'administrateur — approbation avec débit, refus sans débit, périmètre admin limité aux demandes RH, auto-validation interdite — et isolation de plusieurs équipes : chaque manager ne voit que les demandes de son équipe, contexte Spring + sécurité + PostgreSQL réels, rollback par test).
+Ce que couvrent les tests backend : `WorkingDayCalculator` (week-end, fériés, semaine configurée), `PasswordPolicy`/`PasswordGenerator`, `JwtService` (claims, expiration, secret, signature), `PdfService` (4 types de PDF + champs optionnels), `LeaveWorkflowIntegrationTest` (workflow complet avec débit/remboursement du solde, refus 403/409/422, demandes d'un responsable RH routées directement à l'administrateur — approbation avec débit, refus sans débit, périmètre admin limité aux demandes RH, auto-validation interdite — et isolation de plusieurs équipes : chaque manager ne voit que les demandes de son équipe) et `TeamManagementIntegrationTest` (rôle MANAGER obligatoire pour encadrer, anti-cycle, protection archivage/rétrogradation/désactivation d'un manager avec équipe ou validation en attente, réaffectation des congés en attente lors d'un changement de manager, liste des managers filtrée) — contexte Spring + sécurité + PostgreSQL réels, rollback par test.
 
 Ce que couvrent les scénarios de fumée : healthcheck, login des 4 rôles, cookie `HttpOnly`/`SameSite=Strict`, rotation du refresh token, RBAC (403), `mustChangePassword` (blocage + changement), dashboard `me`/`team`/`hr`/`global`, workflow de congé complet (manager → RH, débit, remboursement, chevauchement, solde insuffisant, date passée, auto-validation interdite), onboarding employé + compte + premier pointage (check-in/check-out/2e check-in 409), corrections RH + historique, absences (création, modification, RBAC), documents (création, doublon 409, refus, annulation, approbation + PDF téléchargé avec en-tête `%PDF`, certificat réservé aux archivés, RBAC téléchargement), notifications (compteur, lecture individuelle, tout lire), paramètres (mise à jour, restauration, RBAC, clé inconnue), rôles/permissions, utilisateurs (création, doublon, verrouillage après 5 échecs, réinitialisation, désactivation + révocation des sessions, réactivation), logout + refresh refusé, audit, archivage/réactivation d'employé.
 

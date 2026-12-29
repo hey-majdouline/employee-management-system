@@ -139,6 +139,19 @@ public class EmployeeService {
         return mapAll(employeeRepository.findAllById(ids));
     }
 
+    /** Employés actifs pouvant être choisis comme manager : leur compte doit avoir le rôle MANAGER. */
+    @Transactional(readOnly = true)
+    public List<EmployeeResponse> managers() {
+        List<Long> managerUserIds = userRepository.findByRole_Code("MANAGER").stream().map(User::getId).toList();
+        if (managerUserIds.isEmpty()) {
+            return List.of();
+        }
+        List<Employee> managers = employeeRepository.findByStatusAndUserIdIn(EmployeeStatus.ACTIVE, managerUserIds).stream()
+                .sorted(java.util.Comparator.comparing(Employee::fullName))
+                .toList();
+        return mapAll(managers);
+    }
+
     // =====================================================================
     // Écriture (RH)
     // =====================================================================
@@ -198,11 +211,15 @@ public class EmployeeService {
         validateManager(request.managerId(), employee.getId());
         validateBirthDate(request.dateOfBirth(), request.hireDate());
         Map<String, Object> old = toAuditMap(employee);
+        Long oldManagerId = employee.getManagerId();
         apply(employee, request);
         if (request.baseSalary() != null) {
             employee.setBaseSalary(request.baseSalary());
         }
         employeeRepository.save(employee);
+        if (!java.util.Objects.equals(oldManagerId, employee.getManagerId())) {
+            leaveService.reassignPendingRequestsOnManagerChange(employee, oldManagerId, employee.getManagerId(), CurrentUser.get().id());
+        }
         auditService.log("EMPLOYEE_UPDATED", "Employee", employee.getId(), old, toAuditMap(employee));
         return mapAll(List.of(employee)).getFirst();
     }
@@ -231,6 +248,16 @@ public class EmployeeService {
         Employee employee = teamAccessService.findEmployee(id);
         if (employee.getStatus() == EmployeeStatus.ARCHIVED) {
             throw ApiException.conflict("Cet employé est déjà archivé");
+        }
+        List<Long> activeTeam = teamAccessService.activeTeamIds(employee.getId());
+        if (!activeTeam.isEmpty()) {
+            throw ApiException.conflict("Impossible d'archiver ce manager : " + activeTeam.size()
+                    + " membre(s) actif(s) sont rattachés à son équipe. Réaffectez-les d'abord.");
+        }
+        long pendingApprovals = leaveService.countPendingManagerApprovals(employee.getId());
+        if (pendingApprovals > 0) {
+            throw ApiException.conflict("Impossible d'archiver ce manager : " + pendingApprovals
+                    + " demande(s) de congé attendent encore sa validation.");
         }
         Map<String, Object> old = Map.of("status", employee.getStatus().name(), "endDate", String.valueOf(employee.getEndDate()));
         LocalDate today = LocalDate.now(settingsService.zone());
@@ -288,6 +315,11 @@ public class EmployeeService {
         }
     }
 
+    /**
+     * Règles d'affectation d'un manager :
+     * 1. le manager doit être un employé actif dont le compte a le rôle MANAGER ;
+     * 2. la relation ne doit pas créer de cycle dans l'organigramme (A manager de B et B manager de A).
+     */
     private void validateManager(Long managerId, Long employeeId) {
         if (managerId == null) {
             return;
@@ -299,6 +331,23 @@ public class EmployeeService {
                 .orElseThrow(() -> ApiException.badRequest("Manager introuvable"));
         if (manager.getStatus() != EmployeeStatus.ACTIVE) {
             throw ApiException.badRequest("Le manager sélectionné est archivé");
+        }
+        boolean isManagerRole = userRepository.findById(manager.getUserId())
+                .map(u -> u.getRole() != null && "MANAGER".equals(u.getRole().getCode()))
+                .orElse(false);
+        if (!isManagerRole) {
+            throw ApiException.badRequest("Le manager sélectionné doit avoir le rôle MANAGER");
+        }
+        if (employeeId != null) {
+            Set<Long> visited = new HashSet<>();
+            visited.add(manager.getId());
+            Long currentId = manager.getManagerId();
+            while (currentId != null && visited.add(currentId)) {
+                if (currentId.equals(employeeId)) {
+                    throw ApiException.badRequest("Relation circulaire interdite : cet employé est déjà manager (direct ou indirect) du manager sélectionné");
+                }
+                currentId = employeeRepository.findById(currentId).map(Employee::getManagerId).orElse(null);
+            }
         }
     }
 
