@@ -941,13 +941,12 @@ button:disabled { cursor: not-allowed; }
 .table .actions {
   text-align: right;
   white-space: nowrap;
-  width: 1%;
 }
 
 .table td.actions > .row {
   justify-content: flex-end;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .table td.actions > .btn + .btn {
