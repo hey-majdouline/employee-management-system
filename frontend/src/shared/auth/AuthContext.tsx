@@ -7,6 +7,9 @@ import type { LoginResponse, MeResponse } from '../../types/api';
 interface AuthContextValue {
   user: MeResponse | null;
   booting: boolean;
+  /** Vrai après une déconnexion volontaire : on ne mémorise pas la page d'origine
+   *  afin que la prochaine connexion (autre rôle/compte) ouvre le tableau de bord. */
+  explicitLogout: boolean;
   login: (email: string, password: string) => Promise<MeResponse>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -20,6 +23,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<MeResponse | null>(null);
   const [booting, setBooting] = useState(true);
+  const [explicitLogout, setExplicitLogout] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -71,7 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await rawApi.post<LoginResponse>('/auth/login', { email, password });
       tokenStore.set(response.data.accessToken);
       try {
-        return await loadMe();
+        const me = await loadMe();
+        setExplicitLogout(false);
+        return me;
       } catch (error) {
         tokenStore.set(null);
         throw error;
@@ -87,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Même si l'appel échoue (token expiré, réseau), on nettoie la session locale.
     } finally {
       tokenStore.set(null);
+      setExplicitLogout(true);
       setUser(null);
     }
   }, []);
@@ -113,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       user,
       booting,
+      explicitLogout,
       login,
       logout,
       changePassword,
@@ -120,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasPerm: (perm: string) => permissionSet.has(perm),
       hasAnyPerm: (perms: string[]) => perms.some((p) => permissionSet.has(p)),
     };
-  }, [user, booting, login, logout, changePassword, refreshMe]);
+  }, [user, booting, explicitLogout, login, logout, changePassword, refreshMe]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -138,7 +146,7 @@ export function useAuth(): AuthContextValue {
    ============================================================ */
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, booting } = useAuth();
+  const { user, booting, explicitLogout } = useAuth();
   const location = useLocation();
 
   if (booting) {
@@ -152,7 +160,15 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    // Déconnexion explicite : pas de page « from » pour repartir sur le tableau de bord
+    // du nouveau rôle ; sinon on conserve la page demandée (lien profond / session expirée).
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={explicitLogout ? undefined : { from: location.pathname + location.search }}
+      />
+    );
   }
   if (user.mustChangePassword && location.pathname !== '/change-password') {
     return <Navigate to="/change-password" replace />;

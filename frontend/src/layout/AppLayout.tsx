@@ -164,7 +164,7 @@ export function AppLayout() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: null });
   };
 
   const displayName = user ? user.email.split('@')[0] : '';
