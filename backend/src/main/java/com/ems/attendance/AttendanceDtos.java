@@ -42,7 +42,8 @@ public final class AttendanceDtos {
                                   AbsenceType type, AbsenceSource source, String reason, Long recordedBy, Instant createdAt,
                                   AbsenceJustificationStatus justificationStatus, String justificationReason,
                                   Instant justificationSubmittedAt, Long justificationReviewedBy, Instant justificationReviewedAt,
-                                  String justificationReviewComment) {
+                                  String justificationReviewComment, String justificationAttachmentName,
+                                  String justificationAttachmentType, Long justificationAttachmentSize) {
     }
 
     public record JustificationRequest(

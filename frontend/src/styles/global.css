@@ -895,6 +895,30 @@ button:disabled { cursor: not-allowed; }
 .field__hint { font-size: 0.75rem; color: var(--color-text-muted); }
 .field__error { font-size: 0.76rem; color: var(--color-danger-text); }
 
+.field input[type='file'] { padding: 5px 6px; font-size: 0.82rem; cursor: pointer; }
+.field input[type='file']::file-selector-button {
+  margin-right: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.field input[type='file']::file-selector-button:hover { background: var(--color-neutral-bg); }
+
+.attachment-chip { max-width: 100%; min-width: 0; }
+.attachment-name {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;

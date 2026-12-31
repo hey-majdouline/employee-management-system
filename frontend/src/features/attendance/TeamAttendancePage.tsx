@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../../shared/api/client';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { Icon } from '../../shared/components/Icon';
 import {
   Alert,
   Badge,
@@ -23,6 +24,7 @@ import {
   fmtDate,
   fmtDateTime,
   fmtDuration,
+  fmtFileSize,
   fmtTime,
   fromDateTimeLocal,
   toDateTimeLocal,
@@ -36,6 +38,7 @@ import type {
   EmployeeResponse,
   PageResponse,
 } from '../../types/api';
+import { downloadAbsenceAttachment } from './downloadJustification';
 
 const DATE_FMT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -722,6 +725,7 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
   const [success, setSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ApiErrorInfo | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<{ absence: AbsenceResponse | null } | null>(null);
   const [rejectTarget, setRejectTarget] = useState<AbsenceResponse | null>(null);
 
@@ -769,6 +773,19 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
       setActionError(toApiError(err));
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const downloadAttachment = async (absence: AbsenceResponse) => {
+    if (!absence.justificationAttachmentName) return;
+    setDownloadingId(absence.id);
+    setActionError(null);
+    try {
+      await downloadAbsenceAttachment(absence.id, absence.justificationAttachmentName);
+    } catch (err) {
+      setActionError(toApiError(err));
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -878,6 +895,20 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
                           )}
                           {absence.justificationStatus === 'REJECTED' && absence.justificationReviewComment && (
                             <div className="small muted">Motif du refus : {absence.justificationReviewComment}</div>
+                          )}
+                          {absence.justificationAttachmentName && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm attachment-chip"
+                              style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
+                              disabled={downloadingId === absence.id}
+                              title={`Télécharger ${absence.justificationAttachmentName}`}
+                              onClick={() => downloadAttachment(absence)}
+                            >
+                              <Icon name="download" size={13} />
+                              <span className="attachment-name">{absence.justificationAttachmentName}</span>
+                              <span className="small muted">({fmtFileSize(absence.justificationAttachmentSize)})</span>
+                            </button>
                           )}
                         </div>
                       ) : (

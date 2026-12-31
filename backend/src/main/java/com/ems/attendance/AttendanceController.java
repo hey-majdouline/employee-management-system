@@ -9,7 +9,11 @@ import com.ems.attendance.AttendanceDtos.JustificationRequest;
 import com.ems.attendance.AttendanceDtos.JustificationReviewRequest;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,9 +22,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -121,11 +128,31 @@ public class AttendanceController {
         return attendanceService.updateAbsence(id, request);
     }
 
-    @PostMapping("/absences/{id}/justification")
+    @PostMapping(value = "/absences/{id}/justification", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_attendance:read:self')")
     public AbsenceResponse submitJustification(@PathVariable Long id, @Valid @RequestBody JustificationRequest request) {
         return attendanceService.submitJustification(id, request);
+    }
+
+    @PostMapping(value = "/absences/{id}/justification", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_attendance:read:self')")
+    public AbsenceResponse submitJustificationWithAttachment(@PathVariable Long id,
+                                                             @RequestParam("reason") String reason,
+                                                             @RequestPart(value = "file", required = false) MultipartFile file) {
+        return attendanceService.submitJustification(id, reason, file);
+    }
+
+    @GetMapping("/absences/{id}/justification/attachment")
+    @PreAuthorize("hasAnyAuthority('PERM_attendance:read:self', 'PERM_attendance:read:team', 'PERM_absence:manage')")
+    public ResponseEntity<byte[]> downloadJustificationAttachment(@PathVariable Long id) {
+        AttendanceService.AttachmentFile file = attendanceService.downloadJustificationAttachment(id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(file.contentType()));
+        headers.setContentDisposition(ContentDisposition.attachment().filename(file.fileName(), StandardCharsets.UTF_8).build());
+        headers.setContentLength(file.content().length);
+        return new ResponseEntity<>(file.content(), headers, HttpStatus.OK);
     }
 
     @PostMapping("/absences/{id}/justification/approve")

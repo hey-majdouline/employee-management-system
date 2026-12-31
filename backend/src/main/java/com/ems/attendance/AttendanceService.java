@@ -19,6 +19,7 @@ import com.ems.attendance.repository.AttendanceCorrectionRepository;
 import com.ems.attendance.repository.AttendanceRecordRepository;
 import com.ems.audit.AuditService;
 import com.ems.common.exception.ApiException;
+import com.ems.document.storage.FileStorageService;
 import com.ems.employee.TeamAccessService;
 import com.ems.employee.entity.Employee;
 import com.ems.employee.entity.EmployeeStatus;
@@ -33,7 +34,9 @@ import com.ems.user.entity.User;
 import com.ems.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,8 +49,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -59,6 +64,19 @@ import java.util.stream.Collectors;
 public class AttendanceService {
 
     public static final int ABSENCE_LOOKBACK_DAYS = 7;
+    public static final long JUSTIFICATION_ATTACHMENT_MAX_BYTES = 10L * 1024 * 1024;
+
+    /** Types de pièces jointes acceptés : extension → type MIME stocké (jamais le type déclaré par le client). */
+    private static final Map<String, String> ATTACHMENT_TYPES = Map.of(
+            "pdf", "application/pdf",
+            "png", "image/png",
+            "jpg", "image/jpeg",
+            "jpeg", "image/jpeg",
+            "webp", "image/webp",
+            "doc", "application/msword",
+            "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "odt", "application/vnd.oasis.opendocument.text"
+    );
 
     private final AttendanceRecordRepository recordRepository;
     private final AttendanceCorrectionRepository correctionRepository;
@@ -71,12 +89,14 @@ public class AttendanceService {
     private final NotificationService notificationService;
     private final AuditService auditService;
     private final UserRepository userRepository;
+    private final FileStorageService fileStorageService;
 
     public AttendanceService(AttendanceRecordRepository recordRepository, AttendanceCorrectionRepository correctionRepository,
                              AbsenceRepository absenceRepository, EmployeeRepository employeeRepository,
                              LeaveRequestRepository leaveRequestRepository, TeamAccessService teamAccessService,
                              WorkingDayCalculator workingDayCalculator, SettingsService settingsService,
-                             NotificationService notificationService, AuditService auditService, UserRepository userRepository) {
+                             NotificationService notificationService, AuditService auditService, UserRepository userRepository,
+                             FileStorageService fileStorageService) {
         this.recordRepository = recordRepository;
         this.correctionRepository = correctionRepository;
         this.absenceRepository = absenceRepository;
@@ -88,6 +108,7 @@ public class AttendanceService {
         this.notificationService = notificationService;
         this.auditService = auditService;
         this.userRepository = userRepository;
+        this.fileStorageService = fileStorageService;
     }
 
     private ZoneId zone() {
@@ -449,11 +470,27 @@ public class AttendanceService {
     // =====================================================================
 
     /**
-     * L'employé soumet une justification pour une de ses absences injustifiées.
+     * L'employé soumet une justification pour une de ses absences injustifiées (sans pièce jointe).
      * L'absence reste injustifiée tant que le service RH ne l'a pas acceptée.
      */
     @Transactional
     public AbsenceResponse submitJustification(Long absenceId, JustificationRequest request) {
+        return submitJustification(absenceId, request.reason(), null);
+    }
+
+    /**
+     * L'employé soumet une justification avec un motif et une pièce jointe facultative
+     * (PDF, image, Word ou ODT, 10 Mo max, type contrôlé par extension et signature binaire).
+     */
+    @Transactional
+    public AbsenceResponse submitJustification(Long absenceId, String reason, MultipartFile file) {
+        String cleanedReason = reason == null ? "" : reason.trim();
+        if (cleanedReason.isEmpty()) {
+            throw ApiException.badRequest("Le motif de justification est obligatoire");
+        }
+        if (cleanedReason.length() > 500) {
+            throw ApiException.badRequest("Le motif de justification ne doit pas dépasser 500 caractères");
+        }
         Employee employee = teamAccessService.requireCurrentEmployee();
         Absence absence = absenceRepository.findById(absenceId)
                 .orElseThrow(() -> ApiException.notFound("Absence introuvable"));
@@ -467,18 +504,130 @@ public class AttendanceService {
             throw ApiException.conflict("Une demande de justification est déjà en attente de validation");
         }
         Map<String, Object> old = toAuditMap(absence);
+        String previousKey = absence.getJustificationAttachmentKey();
+        StoredAttachment uploaded = storeAttachment(absence.getId(), file);
+        if (uploaded != null) {
+            absence.setJustificationAttachmentKey(uploaded.key());
+            absence.setJustificationAttachmentName(uploaded.fileName());
+            absence.setJustificationAttachmentType(uploaded.contentType());
+            absence.setJustificationAttachmentSize(uploaded.size());
+        }
         absence.setJustificationStatus(AbsenceJustificationStatus.PENDING);
-        absence.setJustificationReason(request.reason().trim());
+        absence.setJustificationReason(cleanedReason);
         absence.setJustificationSubmittedAt(Instant.now());
         absence.setJustificationReviewedBy(null);
         absence.setJustificationReviewedAt(null);
         absence.setJustificationReviewComment(null);
         absenceRepository.save(absence);
+        if (uploaded != null && previousKey != null && !previousKey.equals(uploaded.key())) {
+            fileStorageService.delete(previousKey);
+        }
         auditService.log("ABSENCE_JUSTIFICATION_SUBMITTED", "Absence", absence.getId(), old, toAuditMap(absence));
+        String attachmentNote = absence.getJustificationAttachmentName() == null
+                ? "" : " (pièce jointe : " + absence.getJustificationAttachmentName() + ")";
         notificationService.notifyRole("HR_MANAGER", "ABSENCE_JUSTIFICATION_SUBMITTED", "Justification d'absence à examiner",
                 employee.fullName() + " a justifié son absence du " + absence.getStartDate() + " au " + absence.getEndDate()
-                        + " : " + absence.getJustificationReason(), "ABSENCE", absence.getId());
+                        + " : " + absence.getJustificationReason() + attachmentNote, "ABSENCE", absence.getId());
         return toDto(absence, employee.fullName());
+    }
+
+    /**
+     * Télécharge la pièce jointe d'une justification : réservé au propriétaire de l'absence
+     * et aux rôles disposant de la permission absence:manage.
+     */
+    @Transactional(readOnly = true)
+    public AttachmentFile downloadJustificationAttachment(Long absenceId) {
+        CurrentUser cu = CurrentUser.get();
+        Absence absence = absenceRepository.findById(absenceId)
+                .orElseThrow(() -> ApiException.notFound("Absence introuvable"));
+        boolean allowed = cu.hasPermission("absence:manage");
+        if (!allowed) {
+            Employee actor = employeeRepository.findByUserId(cu.id()).orElse(null);
+            if (actor != null) {
+                allowed = absence.getEmployeeId().equals(actor.getId())
+                        || (cu.hasPermission("attendance:read:team")
+                        && teamAccessService.isManagerOf(actor.getId(), absence.getEmployeeId()));
+            }
+        }
+        if (!allowed) {
+            throw ApiException.forbidden("Vous n'êtes pas autorisé à télécharger cette pièce jointe");
+        }
+        if (absence.getJustificationAttachmentKey() == null) {
+            throw ApiException.notFound("Aucune pièce jointe pour cette justification");
+        }
+        byte[] content = fileStorageService.load(absence.getJustificationAttachmentKey());
+        auditService.log("ABSENCE_JUSTIFICATION_ATTACHMENT_DOWNLOADED", "Absence", absence.getId(), null,
+                Map.of("fileName", absence.getJustificationAttachmentName()));
+        return new AttachmentFile(absence.getJustificationAttachmentName(),
+                absence.getJustificationAttachmentType(), content);
+    }
+
+    public record AttachmentFile(String fileName, String contentType, byte[] content) {
+    }
+
+    private record StoredAttachment(String key, String fileName, String contentType, long size) {
+    }
+
+    private StoredAttachment storeAttachment(Long absenceId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return null;
+        }
+        if (file.getSize() > JUSTIFICATION_ATTACHMENT_MAX_BYTES) {
+            throw ApiException.badRequest("La pièce jointe ne doit pas dépasser 10 Mo");
+        }
+        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+        String fileName = original.replace('\\', '/');
+        fileName = fileName.substring(fileName.lastIndexOf('/') + 1).trim();
+        if (fileName.isEmpty() || fileName.length() > 255) {
+            throw ApiException.badRequest("Nom de fichier invalide (255 caractères maximum)");
+        }
+        int dot = fileName.lastIndexOf('.');
+        String extension = dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String contentType = ATTACHMENT_TYPES.get(extension);
+        if (contentType == null) {
+            throw ApiException.badRequest("Format de pièce jointe non autorisé (PDF, image JPG/PNG/WEBP, Word DOC/DOCX ou ODT)");
+        }
+        byte[] content;
+        try {
+            content = file.getBytes();
+        } catch (IOException ex) {
+            throw ApiException.badRequest("Impossible de lire la pièce jointe");
+        }
+        if (content.length == 0 || content.length > JUSTIFICATION_ATTACHMENT_MAX_BYTES) {
+            throw ApiException.badRequest("La pièce jointe est vide ou dépasse 10 Mo");
+        }
+        if (!matchesSignature(extension, content)) {
+            throw ApiException.badRequest("Le contenu du fichier ne correspond pas à son extension");
+        }
+        String key = "absences/" + absenceId + "/justification-" + UUID.randomUUID() + "." + extension;
+        fileStorageService.store(key, content);
+        return new StoredAttachment(key, fileName, contentType, content.length);
+    }
+
+    /** Vérifie la signature binaire (magic bytes) pour empêcher un fichier déguisé sous une extension autorisée. */
+    private static boolean matchesSignature(String extension, byte[] content) {
+        return switch (extension) {
+            case "pdf" -> startsWith(content, new int[]{'%', 'P', 'D', 'F'});
+            case "png" -> startsWith(content, new int[]{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+            case "jpg", "jpeg" -> startsWith(content, new int[]{0xFF, 0xD8, 0xFF});
+            case "webp" -> startsWith(content, new int[]{'R', 'I', 'F', 'F'})
+                    && content.length >= 12 && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P';
+            case "docx", "odt" -> startsWith(content, new int[]{'P', 'K', 0x03, 0x04});
+            case "doc" -> startsWith(content, new int[]{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1});
+            default -> false;
+        };
+    }
+
+    private static boolean startsWith(byte[] content, int[] signature) {
+        if (content.length < signature.length) {
+            return false;
+        }
+        for (int i = 0; i < signature.length; i++) {
+            if ((content[i] & 0xFF) != signature[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Accepte ou refuse une justification d'absence en attente (permission absence:manage). */
@@ -563,7 +712,8 @@ public class AttendanceService {
         return new AbsenceResponse(a.getId(), a.getEmployeeId(), employeeName, a.getStartDate(), a.getEndDate(), a.getType(),
                 a.getSource(), a.getReason(), a.getRecordedBy(), a.getCreatedAt(), a.getJustificationStatus(),
                 a.getJustificationReason(), a.getJustificationSubmittedAt(), a.getJustificationReviewedBy(),
-                a.getJustificationReviewedAt(), a.getJustificationReviewComment());
+                a.getJustificationReviewedAt(), a.getJustificationReviewComment(), a.getJustificationAttachmentName(),
+                a.getJustificationAttachmentType(), a.getJustificationAttachmentSize());
     }
 
     private static Map<String, Object> toAuditMap(AttendanceRecord r) {
@@ -582,6 +732,9 @@ public class AttendanceService {
         if (a.getJustificationStatus() != null) {
             map.put("justificationStatus", a.getJustificationStatus().name());
             map.put("justificationReason", a.getJustificationReason());
+            if (a.getJustificationAttachmentName() != null) {
+                map.put("justificationAttachmentName", a.getJustificationAttachmentName());
+            }
         }
         return map;
     }

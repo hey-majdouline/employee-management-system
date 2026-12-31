@@ -69,6 +69,18 @@ public class Absence {
     @Column(name = "justification_review_comment", length = 500)
     private String justificationReviewComment;
 
+    @Column(name = "justification_attachment_key", length = 500)
+    private String justificationAttachmentKey;
+
+    @Column(name = "justification_attachment_name", length = 255)
+    private String justificationAttachmentName;
+
+    @Column(name = "justification_attachment_type", length = 100)
+    private String justificationAttachmentType;
+
+    @Column(name = "justification_attachment_size")
+    private Long justificationAttachmentSize;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 

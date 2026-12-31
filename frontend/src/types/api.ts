@@ -272,6 +272,9 @@ export interface AbsenceResponse {
   justificationReviewedBy: number | null;
   justificationReviewedAt: string | null;
   justificationReviewComment: string | null;
+  justificationAttachmentName: string | null;
+  justificationAttachmentType: string | null;
+  justificationAttachmentSize: number | null;
 }
 
 /* --------------------------------- Documents ------------------------------- */

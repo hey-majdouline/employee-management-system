@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { api } from '../../shared/api/client';
 import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
@@ -21,11 +21,17 @@ import {
   firstDayOfMonthIso,
   fmtDate,
   fmtDuration,
+  fmtFileSize,
   fmtTime,
   fmtWeekdayDate,
   todayIso,
 } from '../../shared/lib/format';
 import type { AbsenceResponse, AttendanceResponse } from '../../types/api';
+import { downloadAbsenceAttachment } from './downloadJustification';
+
+const ATTACHMENT_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt';
+const ATTACHMENT_EXT_RE = /\.(pdf|png|jpe?g|webp|docx?|odt)$/i;
+const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
 /* ============================================================
    Dialogue de justification d'une absence
@@ -41,17 +47,49 @@ function JustifyAbsenceDialog({
   onDone: (message: string) => void;
 }) {
   const [reason, setReason] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
   const [touched, setTouched] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (absence) {
       setReason('');
+      setFile(null);
+      setFileError(null);
       setError(null);
       setTouched(false);
     }
   }, [absence]);
+
+  const clearFile = () => {
+    setFile(null);
+    setFileError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleFileChange = (selected: File | null) => {
+    if (!selected) {
+      clearFile();
+      return;
+    }
+    if (!ATTACHMENT_EXT_RE.test(selected.name)) {
+      setFile(null);
+      setFileError('Format non autorisé. Choisissez un PDF, une image (JPG, PNG, WEBP), un document Word (DOC, DOCX) ou ODT.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    if (selected.size > ATTACHMENT_MAX_BYTES) {
+      setFile(null);
+      setFileError('La pièce jointe ne doit pas dépasser 10 Mo.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setFileError(null);
+    setFile(selected);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -60,8 +98,19 @@ function JustifyAbsenceDialog({
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/absences/${absence.id}/justification`, { reason: reason.trim() });
-      onDone('Votre justification a été envoyée au service RH. Elle sera examinée prochainement.');
+      if (file) {
+        const form = new FormData();
+        form.append('reason', reason.trim());
+        form.append('file', file);
+        await api.post(`/absences/${absence.id}/justification`, form);
+      } else {
+        await api.post(`/absences/${absence.id}/justification`, { reason: reason.trim() });
+      }
+      onDone(
+        file
+          ? 'Votre justification et sa pièce jointe ont été envoyées au service RH. Elle sera examinée prochainement.'
+          : 'Votre justification a été envoyée au service RH. Elle sera examinée prochainement.',
+      );
     } catch (err) {
       setError(toApiError(err));
     } finally {
@@ -116,6 +165,39 @@ function JustifyAbsenceDialog({
           )}
           <span className="field__hint">{reason.length}/500 caractères</span>
         </div>
+        <div className="field">
+          <label htmlFor="justification-file">Pièce jointe justificative (facultative)</label>
+          <input
+            ref={fileInputRef}
+            id="justification-file"
+            type="file"
+            accept={ATTACHMENT_ACCEPT}
+            onChange={(event) => handleFileChange(event.target.files?.[0] ?? null)}
+            disabled={busy}
+          />
+          {fileError && <span className="field__error">{fileError}</span>}
+          {file ? (
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span className="small muted">
+                Sélectionné : <strong>{file.name}</strong> ({fmtFileSize(file.size)})
+              </span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clearFile} disabled={busy}>
+                Retirer
+              </button>
+            </div>
+          ) : (
+            <span className="field__hint">
+              PDF, image (JPG, PNG, WEBP), Word (DOC, DOCX) ou ODT — 10 Mo max. Ex. : certificat médical, arrêt de travail,
+              convocation…
+            </span>
+          )}
+          {absence?.justificationAttachmentName && !file && (
+            <span className="field__hint">
+              Pièce jointe actuelle : {absence.justificationAttachmentName} (elle sera conservée si vous n’en choisissez pas une
+              autre).
+            </span>
+          )}
+        </div>
       </form>
     </Modal>
   );
@@ -126,6 +208,8 @@ export function MyAttendancePage() {
   const [from, setFrom] = useState(firstDayOfMonthIso());
   const [to, setTo] = useState(todayIso());
   const [success, setSuccess] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<ApiErrorInfo | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [justifyTarget, setJustifyTarget] = useState<AbsenceResponse | null>(null);
 
   const recordsState = useApi<AttendanceResponse[]>(
@@ -176,6 +260,19 @@ export function MyAttendancePage() {
     }
   };
 
+  const downloadAttachment = async (absence: AbsenceResponse) => {
+    if (!absence.justificationAttachmentName) return;
+    setDownloadingId(absence.id);
+    setDownloadError(null);
+    try {
+      await downloadAbsenceAttachment(absence.id, absence.justificationAttachmentName);
+    } catch (err) {
+      setDownloadError(toApiError(err));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
@@ -184,6 +281,7 @@ export function MyAttendancePage() {
       />
 
       {success && <Alert tone="success">{success}</Alert>}
+      {downloadError && <ErrorAlert error={downloadError} />}
 
       <div className="card">
         <div className="card__header">
@@ -422,6 +520,20 @@ export function MyAttendancePage() {
                           )}
                           {absence.justificationStatus === 'REJECTED' && absence.justificationReviewComment && (
                             <div className="small muted">Motif du refus : {absence.justificationReviewComment}</div>
+                          )}
+                          {absence.justificationAttachmentName && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm attachment-chip"
+                              style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
+                              disabled={downloadingId === absence.id}
+                              title={`Télécharger ${absence.justificationAttachmentName}`}
+                              onClick={() => downloadAttachment(absence)}
+                            >
+                              <Icon name="download" size={13} />
+                              <span className="attachment-name">{absence.justificationAttachmentName}</span>
+                              <span className="small muted">({fmtFileSize(absence.justificationAttachmentSize)})</span>
+                            </button>
                           )}
                         </div>
                       ) : (
