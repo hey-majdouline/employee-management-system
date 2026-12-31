@@ -132,9 +132,11 @@ export function MyAttendancePage() {
     () => api.get<AttendanceResponse[]>('/attendance/me', { params: { from, to } }).then((r) => r.data),
     [from, to],
   );
+  // Toutes les absences de l'employé (sans filtre de période) pour qu'une absence
+  // injustifiée passée reste toujours visible et justifiable.
   const absencesState = useApi<AbsenceResponse[]>(
-    () => api.get<AbsenceResponse[]>('/absences/me', { params: { from, to } }).then((r) => r.data),
-    [from, to],
+    () => api.get<AbsenceResponse[]>('/absences/me').then((r) => r.data),
+    [],
   );
   const action = useAction();
 
@@ -359,8 +361,8 @@ export function MyAttendancePage() {
           <div>
             <div className="card__title">Mes absences</div>
             <div className="card__subtitle">
-              Absences justifiées ou injustifiées sur la période — vous pouvez justifier une absence injustifiée auprès du
-              service RH.
+              Toutes vos absences, justifiées ou injustifiées — vous pouvez justifier une absence injustifiée auprès du
+              service RH, quel que soit le mois.
             </div>
           </div>
         </div>
@@ -382,7 +384,7 @@ export function MyAttendancePage() {
             <ErrorAlert error={absencesState.error} />
           </div>
         ) : absences.length === 0 ? (
-          <EmptyState icon="calendarCheck" title="Aucune absence enregistrée sur la période" />
+          <EmptyState icon="calendarCheck" title="Aucune absence enregistrée" />
         ) : (
           <div className="table-wrap">
             <table className="table">
