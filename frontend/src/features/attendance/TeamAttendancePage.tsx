@@ -16,6 +16,7 @@ import {
 } from '../../shared/components/ui';
 import { useApi } from '../../shared/hooks/useApi';
 import {
+  ABSENCE_JUSTIFICATION,
   ABSENCE_TYPE,
   ATTENDANCE_STATUS,
   firstDayOfMonthIso,
@@ -634,6 +635,83 @@ function AbsenceDialog({
   );
 }
 
+function RejectJustificationDialog({
+  absence,
+  onClose,
+  onDone,
+}: {
+  absence: AbsenceResponse | null;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiErrorInfo | null>(null);
+
+  useEffect(() => {
+    if (absence) {
+      setComment('');
+      setError(null);
+    }
+  }, [absence]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!absence) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/absences/${absence.id}/justification/reject`, { comment: comment.trim() || null });
+      onDone(`Justification refusée pour ${absence.employeeName}.`);
+    } catch (err) {
+      setError(toApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={absence != null}
+      title="Refuser la justification"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
+            Annuler
+          </button>
+          <button type="submit" form="reject-justification-form" className="btn btn-danger" disabled={busy}>
+            {busy ? 'Refus…' : 'Refuser la justification'}
+          </button>
+        </>
+      }
+    >
+      <form id="reject-justification-form" onSubmit={submit} className="stack-sm" noValidate>
+        <ErrorAlert error={error} />
+        {absence && (
+          <div className="small muted">
+            {absence.employeeName} — absence du {fmtDate(absence.startDate)} au {fmtDate(absence.endDate)}
+            {absence.justificationReason ? ` — motif : « ${absence.justificationReason} »` : ''}
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="reject-justification-comment">Motif du refus (optionnel)</label>
+          <textarea
+            id="reject-justification-comment"
+            value={comment}
+            maxLength={500}
+            placeholder="Ex. : justificatif manquant ou illisible…"
+            onChange={(event) => setComment(event.target.value)}
+          />
+          <span className="field__hint">{comment.length}/500 caractères</span>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function AbsencesTab({ canManage }: { canManage: boolean }) {
   const { hasPerm } = useAuth();
   const readAll = hasPerm('attendance:read:all');
@@ -642,7 +720,10 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [success, setSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ApiErrorInfo | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<{ absence: AbsenceResponse | null } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<AbsenceResponse | null>(null);
 
   const state = useApi<AbsenceResponse[]>(
     () =>
@@ -675,15 +756,33 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
     });
   }, [state.data, search, typeFilter]);
 
+  const pendingJustifications = filtered.filter((absence) => absence.justificationStatus === 'PENDING').length;
+
+  const approveJustification = async (absence: AbsenceResponse) => {
+    setBusyId(absence.id);
+    setActionError(null);
+    try {
+      await api.post(`/absences/${absence.id}/justification/approve`, {});
+      setSuccess(`Justification acceptée : l’absence de ${absence.employeeName} est désormais justifiée.`);
+      state.reload();
+    } catch (err) {
+      setActionError(toApiError(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="stack">
       {success && <Alert tone="success">{success}</Alert>}
+      {actionError && <ErrorAlert error={actionError} />}
       <div className="card">
         <div className="card__header">
           <div>
             <div className="card__title">{readAll ? 'Absences de tous les employés' : 'Absences de mon équipe'}</div>
             <div className="card__subtitle">
               Du {fmtDate(from)} au {fmtDate(to)} · {filtered.length} absence(s)
+              {pendingJustifications > 0 ? ` · ${pendingJustifications} justification(s) en attente` : ''}
             </div>
           </div>
           <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -749,6 +848,7 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
                   <th>Type</th>
                   <th>Origine</th>
                   <th>Motif</th>
+                  <th>Justification</th>
                   <th>Enregistrée le</th>
                   {canManage && <th className="actions">Actions</th>}
                 </tr>
@@ -769,16 +869,53 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
                       </Badge>
                     </td>
                     <td>{absence.reason ?? '—'}</td>
+                    <td>
+                      {absence.justificationStatus ? (
+                        <div className="stack-sm" style={{ gap: 4 }}>
+                          <StatusBadge meta={ABSENCE_JUSTIFICATION[absence.justificationStatus]} />
+                          {absence.justificationReason && (
+                            <div className="small muted">« {absence.justificationReason} »</div>
+                          )}
+                          {absence.justificationStatus === 'REJECTED' && absence.justificationReviewComment && (
+                            <div className="small muted">Motif du refus : {absence.justificationReviewComment}</div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td>{fmtDateTime(absence.createdAt)}</td>
                     {canManage && (
                       <td className="actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setDialog({ absence })}
-                        >
-                          Modifier
-                        </button>
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                          {absence.justificationStatus === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm"
+                                disabled={busyId === absence.id}
+                                onClick={() => approveJustification(absence)}
+                              >
+                                Accepter
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                disabled={busyId === absence.id}
+                                onClick={() => setRejectTarget(absence)}
+                              >
+                                Refuser
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setDialog({ absence })}
+                          >
+                            Modifier
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -795,6 +932,16 @@ function AbsencesTab({ canManage }: { canManage: boolean }) {
         onClose={() => setDialog(null)}
         onDone={(message) => {
           setDialog(null);
+          setSuccess(message);
+          state.reload();
+        }}
+      />
+
+      <RejectJustificationDialog
+        absence={rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onDone={(message) => {
+          setRejectTarget(null);
           setSuccess(message);
           state.reload();
         }}
@@ -844,7 +991,9 @@ export function TeamAttendancePage() {
             ? 'Vous consultez les pointages de tous les employés. '
             : 'Vous consultez les pointages des membres de votre équipe. '}
           Le pointage du jour est clôturé automatiquement en fin de journée (les journées ouvertes deviennent incomplètes) et
-          les absences injustifiées sont générées automatiquement pour les jours ouvrés sans pointage ni congé approuvé.
+          les absences injustifiées sont générées automatiquement pour les jours ouvrés sans pointage ni congé approuvé. Les
+          employés peuvent justifier une absence injustifiée depuis « Mon pointage » : validez ou refusez la justification dans
+          l’onglet Absences.
         </div>
       </div>
 

@@ -1,4 +1,11 @@
-import type { AbsenceType, AttendanceStatus, DocumentStatus, EmployeeStatus, LeaveStatus } from '../../types/api';
+import type {
+  AbsenceJustificationStatus,
+  AbsenceType,
+  AttendanceStatus,
+  DocumentStatus,
+  EmployeeStatus,
+  LeaveStatus,
+} from '../../types/api';
 
 /* ---------------------------------- Dates ---------------------------------- */
 
@@ -154,6 +161,12 @@ export const ATTENDANCE_STATUS: Record<AttendanceStatus, StatusMeta> = {
 export const ABSENCE_TYPE: Record<AbsenceType, StatusMeta> = {
   JUSTIFIED: { label: 'Justifiée', tone: 'info' },
   UNJUSTIFIED: { label: 'Injustifiée', tone: 'danger' },
+};
+
+export const ABSENCE_JUSTIFICATION: Record<AbsenceJustificationStatus, StatusMeta> = {
+  PENDING: { label: 'Justification en attente', tone: 'warning' },
+  APPROVED: { label: 'Justification acceptée', tone: 'success' },
+  REJECTED: { label: 'Justification refusée', tone: 'danger' },
 };
 
 export const EMPLOYEE_STATUS: Record<EmployeeStatus, StatusMeta> = {

@@ -50,6 +50,25 @@ public class Absence {
     @Column(name = "recorded_by")
     private Long recordedBy;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "justification_status", length = 20)
+    private AbsenceJustificationStatus justificationStatus;
+
+    @Column(name = "justification_reason", length = 500)
+    private String justificationReason;
+
+    @Column(name = "justification_submitted_at")
+    private Instant justificationSubmittedAt;
+
+    @Column(name = "justification_reviewed_by")
+    private Long justificationReviewedBy;
+
+    @Column(name = "justification_reviewed_at")
+    private Instant justificationReviewedAt;
+
+    @Column(name = "justification_review_comment", length = 500)
+    private String justificationReviewComment;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 

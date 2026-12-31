@@ -5,7 +5,10 @@ import com.ems.attendance.AttendanceDtos.AbsenceResponse;
 import com.ems.attendance.AttendanceDtos.AttendanceResponse;
 import com.ems.attendance.AttendanceDtos.CorrectionRequest;
 import com.ems.attendance.AttendanceDtos.CorrectionResponse;
+import com.ems.attendance.AttendanceDtos.JustificationRequest;
+import com.ems.attendance.AttendanceDtos.JustificationReviewRequest;
 import com.ems.attendance.entity.Absence;
+import com.ems.attendance.entity.AbsenceJustificationStatus;
 import com.ems.attendance.entity.AbsenceSource;
 import com.ems.attendance.entity.AbsenceType;
 import com.ems.attendance.entity.AttendanceCorrection;
@@ -420,6 +423,13 @@ public class AttendanceService {
         absence.setEndDate(request.endDate());
         absence.setType(request.type());
         absence.setReason(request.reason().trim());
+        // Si les RH régularisent directement une absence dont la justification était en attente,
+        // la demande est considérée comme acceptée pour rester cohérente.
+        if (request.type() == AbsenceType.JUSTIFIED && absence.getJustificationStatus() == AbsenceJustificationStatus.PENDING) {
+            absence.setJustificationStatus(AbsenceJustificationStatus.APPROVED);
+            absence.setJustificationReviewedBy(CurrentUser.get().id());
+            absence.setJustificationReviewedAt(Instant.now());
+        }
         absenceRepository.save(absence);
         if (request.type() == AbsenceType.JUSTIFIED) {
             removeAutoUnjustifiedAbsences(absence.getEmployeeId(), request.startDate(), request.endDate());
@@ -430,6 +440,81 @@ public class AttendanceService {
             notificationService.notify(employee.getUserId(), "ABSENCE_UPDATED", "Absence mise à jour",
                     "Votre absence du " + absence.getStartDate() + " au " + absence.getEndDate() + " a été mise à jour ("
                             + (absence.getType() == AbsenceType.JUSTIFIED ? "justifiée" : "injustifiée") + ").", "ABSENCE", absence.getId());
+        }
+        return toDto(absence, employee == null ? "?" : employee.fullName());
+    }
+
+    // =====================================================================
+    // Justification d'absence (employé → validation RH)
+    // =====================================================================
+
+    /**
+     * L'employé soumet une justification pour une de ses absences injustifiées.
+     * L'absence reste injustifiée tant que le service RH ne l'a pas acceptée.
+     */
+    @Transactional
+    public AbsenceResponse submitJustification(Long absenceId, JustificationRequest request) {
+        Employee employee = teamAccessService.requireCurrentEmployee();
+        Absence absence = absenceRepository.findById(absenceId)
+                .orElseThrow(() -> ApiException.notFound("Absence introuvable"));
+        if (!absence.getEmployeeId().equals(employee.getId())) {
+            throw ApiException.forbidden("Vous ne pouvez justifier que vos propres absences");
+        }
+        if (absence.getType() == AbsenceType.JUSTIFIED) {
+            throw ApiException.unprocessable("Cette absence est déjà justifiée");
+        }
+        if (absence.getJustificationStatus() == AbsenceJustificationStatus.PENDING) {
+            throw ApiException.conflict("Une demande de justification est déjà en attente de validation");
+        }
+        Map<String, Object> old = toAuditMap(absence);
+        absence.setJustificationStatus(AbsenceJustificationStatus.PENDING);
+        absence.setJustificationReason(request.reason().trim());
+        absence.setJustificationSubmittedAt(Instant.now());
+        absence.setJustificationReviewedBy(null);
+        absence.setJustificationReviewedAt(null);
+        absence.setJustificationReviewComment(null);
+        absenceRepository.save(absence);
+        auditService.log("ABSENCE_JUSTIFICATION_SUBMITTED", "Absence", absence.getId(), old, toAuditMap(absence));
+        notificationService.notifyRole("HR_MANAGER", "ABSENCE_JUSTIFICATION_SUBMITTED", "Justification d'absence à examiner",
+                employee.fullName() + " a justifié son absence du " + absence.getStartDate() + " au " + absence.getEndDate()
+                        + " : " + absence.getJustificationReason(), "ABSENCE", absence.getId());
+        return toDto(absence, employee.fullName());
+    }
+
+    /** Accepte ou refuse une justification d'absence en attente (permission absence:manage). */
+    @Transactional
+    public AbsenceResponse reviewJustification(Long absenceId, boolean approve, JustificationReviewRequest request) {
+        CurrentUser cu = CurrentUser.get();
+        Absence absence = absenceRepository.findById(absenceId)
+                .orElseThrow(() -> ApiException.notFound("Absence introuvable"));
+        if (absence.getJustificationStatus() != AbsenceJustificationStatus.PENDING) {
+            throw ApiException.conflict("Aucune justification en attente pour cette absence");
+        }
+        Map<String, Object> old = toAuditMap(absence);
+        absence.setJustificationStatus(approve ? AbsenceJustificationStatus.APPROVED : AbsenceJustificationStatus.REJECTED);
+        if (approve) {
+            absence.setType(AbsenceType.JUSTIFIED);
+        }
+        String comment = request != null && request.comment() != null && !request.comment().isBlank()
+                ? request.comment().trim() : null;
+        absence.setJustificationReviewedBy(cu.id());
+        absence.setJustificationReviewedAt(Instant.now());
+        absence.setJustificationReviewComment(comment);
+        absenceRepository.save(absence);
+        auditService.log(approve ? "ABSENCE_JUSTIFICATION_APPROVED" : "ABSENCE_JUSTIFICATION_REJECTED",
+                "Absence", absence.getId(), old, toAuditMap(absence));
+        Employee employee = employeeRepository.findById(absence.getEmployeeId()).orElse(null);
+        if (employee != null) {
+            StringBuilder message = new StringBuilder("Votre justification d'absence du ")
+                    .append(absence.getStartDate()).append(" au ").append(absence.getEndDate())
+                    .append(approve ? " a été acceptée : l'absence est désormais justifiée." : " a été refusée.");
+            if (!approve && comment != null) {
+                message.append(" Motif : ").append(comment).append('.');
+            }
+            notificationService.notify(employee.getUserId(),
+                    approve ? "ABSENCE_JUSTIFICATION_APPROVED" : "ABSENCE_JUSTIFICATION_REJECTED",
+                    approve ? "Justification d'absence acceptée" : "Justification d'absence refusée",
+                    message.toString(), "ABSENCE", absence.getId());
         }
         return toDto(absence, employee == null ? "?" : employee.fullName());
     }
@@ -476,7 +561,9 @@ public class AttendanceService {
 
     private static AbsenceResponse toDto(Absence a, String employeeName) {
         return new AbsenceResponse(a.getId(), a.getEmployeeId(), employeeName, a.getStartDate(), a.getEndDate(), a.getType(),
-                a.getSource(), a.getReason(), a.getRecordedBy(), a.getCreatedAt());
+                a.getSource(), a.getReason(), a.getRecordedBy(), a.getCreatedAt(), a.getJustificationStatus(),
+                a.getJustificationReason(), a.getJustificationSubmittedAt(), a.getJustificationReviewedBy(),
+                a.getJustificationReviewedAt(), a.getJustificationReviewComment());
     }
 
     private static Map<String, Object> toAuditMap(AttendanceRecord r) {
@@ -492,6 +579,10 @@ public class AttendanceService {
         map.put("type", a.getType().name());
         map.put("source", a.getSource().name());
         map.put("reason", a.getReason());
+        if (a.getJustificationStatus() != null) {
+            map.put("justificationStatus", a.getJustificationStatus().name());
+            map.put("justificationReason", a.getJustificationReason());
+        }
         return map;
     }
 }

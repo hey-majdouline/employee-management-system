@@ -253,6 +253,7 @@ export interface CorrectionResponse {
 
 export type AbsenceType = 'JUSTIFIED' | 'UNJUSTIFIED';
 export type AbsenceSource = 'AUTO' | 'MANUAL';
+export type AbsenceJustificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface AbsenceResponse {
   id: number;
@@ -265,6 +266,12 @@ export interface AbsenceResponse {
   reason: string | null;
   recordedBy: number | null;
   createdAt: string;
+  justificationStatus: AbsenceJustificationStatus | null;
+  justificationReason: string | null;
+  justificationSubmittedAt: string | null;
+  justificationReviewedBy: number | null;
+  justificationReviewedAt: string | null;
+  justificationReviewComment: string | null;
 }
 
 /* --------------------------------- Documents ------------------------------- */

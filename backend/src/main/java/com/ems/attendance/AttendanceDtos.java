@@ -1,5 +1,6 @@
 package com.ems.attendance;
 
+import com.ems.attendance.entity.AbsenceJustificationStatus;
 import com.ems.attendance.entity.AbsenceSource;
 import com.ems.attendance.entity.AbsenceType;
 import com.ems.attendance.entity.AttendanceStatus;
@@ -38,6 +39,16 @@ public final class AttendanceDtos {
     }
 
     public record AbsenceResponse(Long id, Long employeeId, String employeeName, LocalDate startDate, LocalDate endDate,
-                                  AbsenceType type, AbsenceSource source, String reason, Long recordedBy, Instant createdAt) {
+                                  AbsenceType type, AbsenceSource source, String reason, Long recordedBy, Instant createdAt,
+                                  AbsenceJustificationStatus justificationStatus, String justificationReason,
+                                  Instant justificationSubmittedAt, Long justificationReviewedBy, Instant justificationReviewedAt,
+                                  String justificationReviewComment) {
+    }
+
+    public record JustificationRequest(
+            @NotBlank(message = "Le motif de justification est obligatoire") @Size(max = 500) String reason) {
+    }
+
+    public record JustificationReviewRequest(@Size(max = 500) String comment) {
     }
 }

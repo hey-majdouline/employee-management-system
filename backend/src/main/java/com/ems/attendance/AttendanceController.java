@@ -5,6 +5,8 @@ import com.ems.attendance.AttendanceDtos.AbsenceResponse;
 import com.ems.attendance.AttendanceDtos.AttendanceResponse;
 import com.ems.attendance.AttendanceDtos.CorrectionRequest;
 import com.ems.attendance.AttendanceDtos.CorrectionResponse;
+import com.ems.attendance.AttendanceDtos.JustificationRequest;
+import com.ems.attendance.AttendanceDtos.JustificationReviewRequest;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -117,5 +119,26 @@ public class AttendanceController {
     @PreAuthorize("hasAuthority('PERM_absence:manage')")
     public AbsenceResponse updateAbsence(@PathVariable Long id, @Valid @RequestBody AbsenceRequest request) {
         return attendanceService.updateAbsence(id, request);
+    }
+
+    @PostMapping("/absences/{id}/justification")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_attendance:read:self')")
+    public AbsenceResponse submitJustification(@PathVariable Long id, @Valid @RequestBody JustificationRequest request) {
+        return attendanceService.submitJustification(id, request);
+    }
+
+    @PostMapping("/absences/{id}/justification/approve")
+    @PreAuthorize("hasAuthority('PERM_absence:manage')")
+    public AbsenceResponse approveJustification(@PathVariable Long id,
+                                                @Valid @RequestBody(required = false) JustificationReviewRequest request) {
+        return attendanceService.reviewJustification(id, true, request);
+    }
+
+    @PostMapping("/absences/{id}/justification/reject")
+    @PreAuthorize("hasAuthority('PERM_absence:manage')")
+    public AbsenceResponse rejectJustification(@PathVariable Long id,
+                                               @Valid @RequestBody(required = false) JustificationReviewRequest request) {
+        return attendanceService.reviewJustification(id, false, request);
     }
 }

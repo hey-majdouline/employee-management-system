@@ -29,6 +29,10 @@ const NOTIFICATION_ICONS: Record<string, IconName> = {
   DOCUMENT_APPROVED: 'fileText',
   DOCUMENT_REJECTED: 'xCircle',
   ABSENCE_RECORDED: 'calendarX',
+  ABSENCE_UPDATED: 'calendarX',
+  ABSENCE_JUSTIFICATION_SUBMITTED: 'clipboardCheck',
+  ABSENCE_JUSTIFICATION_APPROVED: 'checkCircle',
+  ABSENCE_JUSTIFICATION_REJECTED: 'xCircle',
 };
 
 function iconFor(type: string): IconName {

@@ -1,5 +1,6 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { api } from '../../shared/api/client';
+import { toApiError, type ApiErrorInfo } from '../../shared/api/apiError';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { Icon } from '../../shared/components/Icon';
 import {
@@ -8,11 +9,13 @@ import {
   EmptyState,
   ErrorAlert,
   LoadingBlock,
+  Modal,
   PageHeader,
   StatusBadge,
 } from '../../shared/components/ui';
 import { useAction, useApi } from '../../shared/hooks/useApi';
 import {
+  ABSENCE_JUSTIFICATION,
   ABSENCE_TYPE,
   ATTENDANCE_STATUS,
   firstDayOfMonthIso,
@@ -24,11 +27,106 @@ import {
 } from '../../shared/lib/format';
 import type { AbsenceResponse, AttendanceResponse } from '../../types/api';
 
+/* ============================================================
+   Dialogue de justification d'une absence
+   ============================================================ */
+
+function JustifyAbsenceDialog({
+  absence,
+  onClose,
+  onDone,
+}: {
+  absence: AbsenceResponse | null;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiErrorInfo | null>(null);
+  const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    if (absence) {
+      setReason('');
+      setError(null);
+      setTouched(false);
+    }
+  }, [absence]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setTouched(true);
+    if (!absence || reason.trim().length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/absences/${absence.id}/justification`, { reason: reason.trim() });
+      onDone('Votre justification a été envoyée au service RH. Elle sera examinée prochainement.');
+    } catch (err) {
+      setError(toApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={absence != null}
+      title="Justifier mon absence"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
+            Annuler
+          </button>
+          <button type="submit" form="justify-absence-form" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Envoi…' : 'Envoyer la justification'}
+          </button>
+        </>
+      }
+    >
+      <form id="justify-absence-form" onSubmit={submit} className="stack-sm" noValidate>
+        <ErrorAlert error={error} />
+        <Alert tone="info">
+          Votre demande sera examinée par le service RH. L’absence reste injustifiée jusqu’à sa validation.
+        </Alert>
+        {absence && (
+          <div className="small muted">
+            Absence du <strong>{fmtDate(absence.startDate)}</strong> au <strong>{fmtDate(absence.endDate)}</strong>
+            {absence.reason ? ` — motif initial : ${absence.reason}` : ''}
+          </div>
+        )}
+        {absence?.justificationStatus === 'REJECTED' && absence.justificationReviewComment && (
+          <Alert tone="warning">Justification précédente refusée : {absence.justificationReviewComment}</Alert>
+        )}
+        <div className="field">
+          <label htmlFor="justification-reason">Motif de la justification *</label>
+          <textarea
+            id="justification-reason"
+            value={reason}
+            maxLength={500}
+            placeholder="Ex. : arrêt maladie (certificat médical), rendez-vous médical, événement familial…"
+            onChange={(event) => setReason(event.target.value)}
+            required
+          />
+          {touched && reason.trim().length === 0 && (
+            <span className="field__error">Le motif de justification est obligatoire.</span>
+          )}
+          <span className="field__hint">{reason.length}/500 caractères</span>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function MyAttendancePage() {
   const { hasPerm } = useAuth();
   const [from, setFrom] = useState(firstDayOfMonthIso());
   const [to, setTo] = useState(todayIso());
   const [success, setSuccess] = useState<string | null>(null);
+  const [justifyTarget, setJustifyTarget] = useState<AbsenceResponse | null>(null);
 
   const recordsState = useApi<AttendanceResponse[]>(
     () => api.get<AttendanceResponse[]>('/attendance/me', { params: { from, to } }).then((r) => r.data),
@@ -54,6 +152,9 @@ export function MyAttendancePage() {
   }, [records]);
 
   const canCheck = hasPerm('attendance:check');
+  const justifiableCount = absences.filter(
+    (absence) => absence.type === 'UNJUSTIFIED' && absence.justificationStatus !== 'PENDING',
+  ).length;
 
   const doCheckIn = async () => {
     const result = await action.run(() => api.post<AttendanceResponse>('/attendance/check-in').then((r) => r.data));
@@ -197,19 +298,19 @@ export function MyAttendancePage() {
           <>
             <div className="card__body" style={{ paddingBottom: 0 }}>
               <div className="grid grid-4">
-                <div className="stat-card" style={{ '--stat-accent': '#22c55e' } as CSSProperties}>
+                <div className="stat-card" style={{ '--stat-accent': '#15803d' } as CSSProperties}>
                   <div className="stat-card__label">Jours présents</div>
                   <div className="stat-card__value">{summary.present}</div>
                 </div>
-                <div className="stat-card" style={{ '--stat-accent': '#f59e0b' } as CSSProperties}>
+                <div className="stat-card" style={{ '--stat-accent': '#b45309' } as CSSProperties}>
                   <div className="stat-card__label">Jours avec retard</div>
                   <div className="stat-card__value">{summary.late}</div>
                 </div>
-                <div className="stat-card" style={{ '--stat-accent': '#ef4444' } as CSSProperties}>
+                <div className="stat-card" style={{ '--stat-accent': '#b91c1c' } as CSSProperties}>
                   <div className="stat-card__label">Jours incomplets</div>
                   <div className="stat-card__value">{summary.incomplete}</div>
                 </div>
-                <div className="stat-card" style={{ '--stat-accent': '#4f46e5' } as CSSProperties}>
+                <div className="stat-card" style={{ '--stat-accent': '#0f766e' } as CSSProperties}>
                   <div className="stat-card__label">Temps travaillé</div>
                   <div className="stat-card__value" style={{ fontSize: '1.5rem' }}>
                     {fmtDuration(summary.worked)}
@@ -257,9 +358,23 @@ export function MyAttendancePage() {
         <div className="card__header">
           <div>
             <div className="card__title">Mes absences</div>
-            <div className="card__subtitle">Absences justifiées ou injustifiées enregistrées sur la période</div>
+            <div className="card__subtitle">
+              Absences justifiées ou injustifiées sur la période — vous pouvez justifier une absence injustifiée auprès du
+              service RH.
+            </div>
           </div>
         </div>
+        {justifiableCount > 0 && (
+          <div className="card__body" style={{ paddingBottom: 0 }}>
+            <Alert tone="info">
+              <strong>
+                {justifiableCount} absence{justifiableCount > 1 ? 's' : ''} injustifiée{justifiableCount > 1 ? 's' : ''}
+              </strong>{' '}
+              {justifiableCount > 1 ? 'peuvent être justifiées' : 'peut être justifiée'} : cliquez sur « Justifier » pour
+              transmettre un motif au service RH.
+            </Alert>
+          </div>
+        )}
         {absencesState.loading && !absencesState.data ? (
           <LoadingBlock label="Chargement de vos absences…" />
         ) : absencesState.error ? (
@@ -277,6 +392,8 @@ export function MyAttendancePage() {
                   <th>Type</th>
                   <th>Origine</th>
                   <th>Motif</th>
+                  <th>Justification</th>
+                  <th className="actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -294,6 +411,34 @@ export function MyAttendancePage() {
                       </Badge>
                     </td>
                     <td>{absence.reason ?? '—'}</td>
+                    <td>
+                      {absence.justificationStatus ? (
+                        <div className="stack-sm" style={{ gap: 4 }}>
+                          <StatusBadge meta={ABSENCE_JUSTIFICATION[absence.justificationStatus]} />
+                          {absence.justificationReason && (
+                            <div className="small muted">« {absence.justificationReason} »</div>
+                          )}
+                          {absence.justificationStatus === 'REJECTED' && absence.justificationReviewComment && (
+                            <div className="small muted">Motif du refus : {absence.justificationReviewComment}</div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td className="actions">
+                      {absence.type === 'UNJUSTIFIED' && absence.justificationStatus !== 'PENDING' ? (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setJustifyTarget(absence)}
+                        >
+                          {absence.justificationStatus === 'REJECTED' ? 'Soumettre à nouveau' : 'Justifier'}
+                        </button>
+                      ) : (
+                        <span className="small muted">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -301,6 +446,16 @@ export function MyAttendancePage() {
           </div>
         )}
       </div>
+
+      <JustifyAbsenceDialog
+        absence={justifyTarget}
+        onClose={() => setJustifyTarget(null)}
+        onDone={(message) => {
+          setJustifyTarget(null);
+          setSuccess(message);
+          absencesState.reload();
+        }}
+      />
     </div>
   );
 }
